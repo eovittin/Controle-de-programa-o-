@@ -325,6 +325,14 @@ input.busca:focus { background-color: var(--papel); }
 .mob-tit h2 { font-size: 16px; font-weight: 750; overflow-wrap: anywhere; }
 .mob-sub { font-size: 12.5px; color: var(--fraco); margin-top: 2px; }
 .mob-cab .selo { margin-top: 5px; }
+.mob-rota { font-size: 12.5px; color: var(--fraco); margin-top: 2px; overflow-wrap: anywhere; }
+.mob-rota b { color: var(--texto); }
+.km-linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.campo .km-linha input { width: 130px; flex: none; }
+.km-un { color: var(--fraco); margin-right: 4px; }
+.rota-mapa { font-size: 12.5px; }
+.rota-estado { display: block; margin-top: 6px; }
+.rota-estado.erro-rota { color: var(--vermelho-txt); font-weight: 600; }
 .mob-contas { font-size: 12.5px; color: var(--fraco); margin-bottom: 8px; }
 .mob-obs { font-size: 13px; background: var(--papel2); border-radius: 9px; padding: 8px 10px; margin-bottom: 8px; }
 .mob > .vazio { padding: 4px 0; }

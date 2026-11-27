@@ -83,7 +83,20 @@ de uma vez (o jeito de antes, para a viagem que só se conclui no fim).
 
 Em **Gestão → Mobilizações**. Uma mobilização é um contrato, cliente ou obra
 para onde a operação manda frotas: tem **nome** (obrigatório), **local**,
-**início**, **fim previsto** e observações. O **+ Nova mobilização** fica no
+**origem**, **destino**, **KM total**, **início**, **fim previsto** e
+observações.
+
+**O KM se calcula sozinho**: ao sair do campo Origem ou Destino, com os dois
+preenchidos, o site acha os dois lugares no OpenStreetMap (Nominatim) e a
+distância pela estrada no OSRM — gratuitos, sem chave. Embaixo aparece o que
+foi achado ("Mossoró, RN → Natal, RN: 278 km pela estrada, ida e volta: 556
+km"), para conferir que é o lugar certo, e o **Ver a rota no mapa** abre a
+rota no Google Maps. Escreva a cidade e o estado ("Mossoró, RN"); nome de
+base ou de empresa às vezes não é achado, e aí o site diz qual. O KM pode ser
+digitado à mão a qualquer momento (sem internet, ou para corrigir); **Calcular
+de novo** volta à conta da estrada. O cartão da mobilização mostra a rota e o
+KM, e a busca e a planilha também. Os serviços pedem uso leve: o site busca
+um lugar por vez, só quando o campo é deixado, e guarda o que já achou. O **+ Nova mobilização** fica no
 alto da tela; ao criar, a caixa de adicionar frota já abre.
 
 Dentro de cada mobilização, **+ Adicionar frota**:
@@ -177,6 +190,7 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/mobilizacoes.js` | as mobilizações e as frotas delas: situações, conferir, histórico, backup e CSV |
 | `js/telas.js` | Agenda, Semana, Lista e Dados |
 | `js/transferir.js` | passar os dados para outro aparelho por um link |
+| `js/rota.js` | a distância por estrada entre origem e destino (Nominatim e OSRM) |
 | `js/tela-mobilizacoes.js` | a tela Mobilizações e as caixas de mobilização e de frota |
 | `js/caixas.js` | as caixas: nova/editar, ficha, concluir, cancelar, confirmar |
 | `js/comum.js` | o que as telas dividem: filtros e a linha de um item |

@@ -22,6 +22,32 @@ test("conferir a mobilização: nome obrigatório e datas em ordem", () => {
   assert.deepEqual(M.conferirMob({ nome: "x", fimPrevisto: "2026-10-19" }).erros, {}, "fim sem início vale");
 });
 
+test("origem, destino e o KM como for digitado", () => {
+  assert.equal(M.lerKm(""), "");
+  assert.equal(M.lerKm("278"), 278);
+  assert.equal(M.lerKm("278,5"), 278.5);
+  assert.equal(M.lerKm("1.234 km"), 1234);
+  assert.equal(M.lerKm("1.234,56"), 1234.6);
+  assert.equal(M.lerKm(87.66), 87.7);
+  assert.ok(Number.isNaN(M.lerKm("longe")));
+
+  const ok = M.conferirMob({ nome: "x", origem: " Mossoró,  RN ", destino: "Natal, RN", km: "278", kmAuto: true });
+  assert.deepEqual(ok.erros, {});
+  assert.equal(ok.limpo.origem, "Mossoró, RN");
+  assert.equal(ok.limpo.km, 278);
+  assert.equal(ok.limpo.kmAuto, true);
+  assert.equal(M.conferirMob({ nome: "x", km: "", kmAuto: true }).limpo.kmAuto, false, "sem KM não é calculado");
+  assert.ok(M.conferirMob({ nome: "x", km: "muito" }).erros.km);
+  assert.ok(M.conferirMob({ nome: "x", km: "-5" }).erros.km);
+
+  // mudar a rota fica no histórico
+  D.apagarTudo();
+  const m = mob();
+  M.editarMob(m.id, M.conferirMob({ ...m, origem: "Mossoró, RN", destino: "Natal, RN", km: 278, kmAuto: true }).limpo);
+  assert.equal(m.historico.at(-1).texto, "Editada: origem, destino, KM");
+  assert.ok(M.casaBusca(m, "natal"));
+});
+
 test("conferir a frota: frota, carga, tipo e as datas que cada situação pede", () => {
   D.apagarTudo();
   const m = mob();
@@ -160,13 +186,13 @@ test("carregar ignora mobilização ilegível", () => {
 
 test("planilha das mobilizações: uma linha por frota", () => {
   D.apagarTudo();
-  const m = mob({ nome: "Contrato; com ponto e vírgula" });
+  const m = mob({ nome: "Contrato; com ponto e vírgula", origem: "Mossoró, RN", destino: "Alto do Rodrigues, RN", km: "87,5" });
   frota(m, { frota: "617", carga: "Transformador 40t", tipo: "Prancha 06 eixos com dolly", motorista: "Zé", dataMobilizacao: "2026-10-20" });
   frota(m, { frota: "620" });
   mob({ nome: "Vazia" });
   const linhas = M.planilha(M.todas(), "2026-10-25").split("\r\n");
-  assert.ok(linhas[0].startsWith("﻿Mobilização;Local;"));
+  assert.ok(linhas[0].startsWith("﻿Mobilização;Local;Origem;Destino;KM;Início;"));
   assert.equal(linhas.length, 4);
-  assert.equal(linhas[1], '"Contrato; com ponto e vírgula";Alto do Rodrigues;20/10/2026;;Planejada;F-617;Transformador 40t;Prancha 06 eixos com dolly;Zé;Aguardando;20/10/2026;;Sim');
-  assert.ok(linhas[3].startsWith("Vazia;Alto do Rodrigues;20/10/2026;;Sem frotas;;"));
+  assert.equal(linhas[1], '"Contrato; com ponto e vírgula";Alto do Rodrigues;Mossoró, RN;Alto do Rodrigues, RN;87,5;20/10/2026;;Planejada;F-617;Transformador 40t;Prancha 06 eixos com dolly;Zé;Aguardando;20/10/2026;;Sim');
+  assert.ok(linhas[3].startsWith("Vazia;Alto do Rodrigues;;;;20/10/2026;;Sem frotas;;"));
 });

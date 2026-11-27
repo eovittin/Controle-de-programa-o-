@@ -9,6 +9,7 @@ import { ui, redesenhar, redesenharCorpo } from "./estado.js";
 import { abrir, fechar, pronto, campo, entrada, lista, mostrarErros, confirmar, quandoHist } from "./caixas.js";
 import { icone, avisar, baixar, segmentos } from "./ui.js";
 import { vazio } from "./comum.js";
+import { calcularKm, linkMapa, ErroRota } from "./rota.js";
 
 const FILTROS = [["abertas", "Em andamento"], ["encerradas", "Encerradas"], ["todas", "Todas"]];
 
@@ -87,11 +88,17 @@ function cartaoMob(m, ref) {
   const contas = m.frotas.length ? [plural(m.frotas.length, "frota", "frotas"),
     ...Object.keys(PLURAIS).filter(k => c[k]).map(k => plural(c[k], ...PLURAIS[k]))].join(" · ") : "";
   const sub = [m.local, periodo(m)].filter(Boolean).join(" · ");
+  const temKm = m.km !== "" && m.km != null;
+  const rota = m.origem || m.destino ? el("p", { class: "mob-rota" },
+    `${m.origem || "?"} → ${m.destino || "?"}`,
+    temKm ? el("b", {}, ` · ${Number(m.km).toLocaleString("pt-BR")} km`) : null,
+    m.origem && m.destino ? [" · ", el("a", { href: linkMapa(m.origem, m.destino), target: "_blank", rel: "noopener" }, "ver rota")] : null)
+    : null;
   const frotas = [...m.frotas].sort((a, b) => ORDEM_FROTA[a.situacao] - ORDEM_FROTA[b.situacao] ||
     a.frota.localeCompare(b.frota, "pt-BR", { numeric: true }));
   return el("section", { class: "cartao mob", dataset: { id: m.id } },
     el("header", { class: "mob-cab" },
-      el("div", { class: "mob-tit" }, el("h2", {}, m.nome), sub ? el("p", { class: "mob-sub" }, sub) : null),
+      el("div", { class: "mob-tit" }, el("h2", {}, m.nome), sub ? el("p", { class: "mob-sub" }, sub) : null, rota),
       el("span", { class: "selo " + COR_MOB[s] }, M.SITUACOES_MOB[s]),
       el("button", { type: "button", class: "mini", onclick: () => abrirMob(m) }, "Editar")),
     contas ? el("p", { class: "mob-contas" }, contas) : null,
@@ -155,9 +162,59 @@ export function abrirMob(m = null) {
   const fimPrevisto = entrada("fimPrevisto", base.fimPrevisto, { type: "date" });
   const obs = el("textarea", { id: "f-obs", rows: 3, value: base.obs || "", placeholder: "Contato no cliente, exigências, documentos…" });
 
+  // origem e destino: ao sair do campo, o KM se calcula pela estrada
+  const origem = entrada("origem", base.origem, { placeholder: "Ex.: Mossoró, RN" });
+  const destino = entrada("destino", base.destino, { placeholder: "Ex.: Alto do Rodrigues, RN" });
+  const km = entrada("km", base.km ?? "", { inputmode: "decimal", placeholder: "—", "aria-label": "KM total" });
+  let kmAuto = !!base.kmAuto;
+  const estadoRota = el("small", { class: "dica rota-estado" },
+    base.km !== "" && base.km != null ? (kmAuto ? "Calculado pela estrada." : "Digitado à mão.") : "");
+  const mapa = el("a", { class: "rota-mapa", target: "_blank", rel: "noopener" }, "Ver a rota no mapa");
+  const deNovo = el("button", { type: "button", class: "mini", onclick: () => calcular() }, "Calcular de novo");
+  const verMapa = () => {
+    const ok = origem.value.trim() && destino.value.trim();
+    mapa.hidden = deNovo.hidden = !ok;
+    if (ok) mapa.href = linkMapa(origem.value.trim(), destino.value.trim());
+  };
+  let pedido = 0, calculando = null;
+  function calcular() {
+    verMapa();
+    const o = origem.value.trim(), d = destino.value.trim();
+    if (!o || !d) return;
+    const meu = ++pedido;
+    estadoRota.classList.remove("erro-rota");
+    estadoRota.textContent = "Calculando a distância pela estrada…";
+    calculando = calcularKm(o, d).then(r => {
+      if (meu !== pedido) return;
+      km.value = String(r.km);
+      kmAuto = true;
+      estadoRota.textContent = `${r.origem} → ${r.destino}: ${r.km.toLocaleString("pt-BR")} km pela estrada` +
+        ` (ida e volta: ${(r.km * 2).toLocaleString("pt-BR")} km).`;
+    }).catch(e => {
+      if (meu !== pedido) return;
+      estadoRota.classList.add("erro-rota");
+      estadoRota.textContent = e instanceof ErroRota ? e.message
+        : "Não deu para calcular agora (sem internet?). Digite o KM ou toque em Calcular de novo.";
+    }).finally(() => { if (meu === pedido) calculando = null; });
+  }
+  origem.addEventListener("change", calcular);
+  destino.addEventListener("change", calcular);
+  km.addEventListener("input", () => {
+    kmAuto = false;
+    estadoRota.classList.remove("erro-rota");
+    estadoRota.textContent = km.value.trim() ? "Digitado à mão." : "";
+  });
+  verMapa();
+
   const form = el("form", { class: "form", novalidate: true, onsubmit: e => { e.preventDefault(); salvar(); } },
     campo("Nome *", nome, { nome: "nome", dica: "O contrato, o cliente ou a obra." }),
     campo("Local", local, { nome: "local" }),
+    el("div", { class: "linha-2" },
+      campo("Origem", origem, { nome: "origem" }),
+      campo("Destino", destino, { nome: "destino" })),
+    campo("KM total (da origem ao destino)", el("div", {},
+      el("div", { class: "km-linha" }, km, el("span", { class: "km-un" }, "km"), deNovo, mapa),
+      estadoRota), { nome: "km" }),
     el("div", { class: "linha-2" },
       campo("Início", inicio, { nome: "inicio" }),
       campo("Fim previsto", fimPrevisto, { nome: "fimPrevisto" })),
@@ -165,9 +222,15 @@ export function abrirMob(m = null) {
     el("button", { type: "submit", hidden: true }),
     m ? historico(m) : null);
 
-  function salvar() {
-    const { limpo, erros } = M.conferirMob({ nome: nome.value, local: local.value, inicio: inicio.value,
-      fimPrevisto: fimPrevisto.value, obs: obs.value });
+  let salvando = false;
+  async function salvar() {
+    if (salvando) return;
+    salvando = true;
+    // a conta da estrada ainda em andamento: espera ela terminar
+    if (calculando) await calculando;
+    salvando = false;
+    const { limpo, erros } = M.conferirMob({ nome: nome.value, local: local.value, origem: origem.value,
+      destino: destino.value, km: km.value, kmAuto, inicio: inicio.value, fimPrevisto: fimPrevisto.value, obs: obs.value });
     if (!mostrarErros(form, erros)) return;
     if (m) {
       M.editarMob(m.id, limpo);
