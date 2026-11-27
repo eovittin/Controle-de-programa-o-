@@ -83,9 +83,11 @@ de uma vez (o jeito de antes, para a viagem que só se conclui no fim).
 
 Em **Gestão → Mobilizações**. Uma mobilização é um contrato, cliente ou obra
 para onde a operação manda frotas: tem **nome** (obrigatório), **local**, o
-quadro **Deslocamento** (a viagem: **origem**, **destino**, **KM total**,
-**início** e **fim previsto**), o quadro **Período da mobilização** (o
-**início** e o **fim previsto** da mobilização inteira) e observações.
+quadro **Deslocamento** (a viagem: **origem**, **destino** e **KM total**), o
+quadro **Período da mobilização** (o **início** e o **fim previsto** da
+mobilização inteira) e observações. O **início e o fim previsto do
+deslocamento** ficam em **cada frota** (as que estavam na mobilização, de
+antes de 27/11/2026, passaram para as frotas dela).
 
 **O KM se calcula sozinho**: ao sair do campo Origem ou Destino, com os dois
 preenchidos, o site acha os dois lugares no OpenStreetMap (Nominatim) e a
@@ -111,6 +113,8 @@ Dentro de cada mobilização, **+ Adicionar frota**:
   com um tipo que saiu da lista continua com ele (aparece como *tipo antigo*)
   até alguém escolher outro.
 - **Motorista**.
+- **Deslocamento** — o início e o fim previsto da viagem da frota, da origem
+  ao destino da mobilização. "Adicionar e outra" traz as mesmas datas.
 - **Situação** — Aguardando, Em mobilização, Mobilizada, Desmobilizada.
 - **Datas** — a de mobilização e a de desmobilização. Enquanto não aconteceu,
   é previsão; **Mobilizada** pede o dia em que chegou, e **Desmobilizada**, o
@@ -136,7 +140,7 @@ conferir). Tocar na frota abre para editar ou **remover da mobilização** (com
   mobilização, aguardando e atrasadas.
 - **Filtro por mês**: o seletor de mês lista os meses que têm mobilização
   (com quantas). Uma mobilização conta no mês de qualquer data dela — o
-  período, o deslocamento e as datas das frotas —, e a que atravessa meses
+  período e as datas das frotas, deslocamento incluído —, e a que atravessa meses
   aparece em todos. Escolher um mês mostra também as encerradas, e os números
   do alto passam a ser os do mês: quantas mobilizações, o **KM total**, as
   frotas, as mobilizadas e as atrasadas. O Excel baixa o que está na tela. A busca acha mobilização, frota, carga

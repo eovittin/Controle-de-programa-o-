@@ -61,11 +61,12 @@ export function casaBusca(m, termo) {
   return semAcento(termo).split(/\s+/).filter(Boolean).every(p => alvo.includes(p));
 }
 
-/** A primeira e a última data da mobilização — as dela, as do deslocamento e
- *  as das frotas —, ou o dia em que foi criada, se não tem nenhuma. */
+/** A primeira e a última data da mobilização — as dela e as das frotas
+ *  (deslocamento, mobilização e desmobilização) —, ou o dia em que foi
+ *  criada, se não tem nenhuma. */
 export function periodoTotal(m) {
-  const datas = [m.inicio, m.fimPrevisto, m.deslocInicio, m.deslocFim,
-    ...m.frotas.flatMap(f => [f.dataMobilizacao, f.dataDesmobilizacao])].filter(ehData).sort();
+  const datas = [m.inicio, m.fimPrevisto,
+    ...m.frotas.flatMap(f => [f.deslocInicio, f.deslocFim, f.dataMobilizacao, f.dataDesmobilizacao])].filter(ehData).sort();
   if (datas.length) return [datas[0], datas.at(-1)];
   const criada = String(m.criadaEm || "").slice(0, 10);
   return ehData(criada) ? [criada, criada] : null;
@@ -150,10 +151,6 @@ export function conferirMob(d) {
     km: Number.isNaN(km) ? "" : km,
     // calculado pela rota (true) ou digitado
     kmAuto: d.kmAuto === true && km !== "" && !Number.isNaN(km),
-    // as datas do deslocamento (a viagem da origem ao destino), à parte das
-    // da mobilização
-    deslocInicio: String(d.deslocInicio || ""),
-    deslocFim: String(d.deslocFim || ""),
     inicio: String(d.inicio || ""),
     fimPrevisto: String(d.fimPrevisto || ""),
     obs: String(d.obs ?? "").trim().slice(0, 1000),
@@ -162,7 +159,6 @@ export function conferirMob(d) {
   if (!limpo.nome) erros.nome = "Dê um nome: o contrato, o cliente ou a obra.";
   if (Number.isNaN(km) || km < 0 || km > 20000) erros.km = "KM inválido: use só o número, ex.: 278.";
   conferirDatas(limpo, erros, "inicio", "fimPrevisto", "O fim");
-  conferirDatas(limpo, erros, "deslocInicio", "deslocFim", "O fim do deslocamento");
   return { limpo, erros };
 }
 
@@ -180,11 +176,15 @@ export function conferirFrota(d, m = null, id = null) {
     situacao: d.situacao in SITUACOES_FROTA ? d.situacao : "aguardando",
     dataMobilizacao: String(d.dataMobilizacao || ""),
     dataDesmobilizacao: String(d.dataDesmobilizacao || ""),
+    // a viagem da frota, da origem ao destino da mobilização
+    deslocInicio: String(d.deslocInicio || ""),
+    deslocFim: String(d.deslocFim || ""),
   };
   const erros = {};
   if (!limpo.frota) erros.frota = "Qual frota?";
   else if (m && m.frotas.some(f => f.frota === limpo.frota && f.id !== id)) erros.frota = `${limpo.frota} já está nesta mobilização — edite a que já existe.`;
   conferirDatas(limpo, erros, "dataMobilizacao", "dataDesmobilizacao", "A desmobilização");
+  conferirDatas(limpo, erros, "deslocInicio", "deslocFim", "O fim do deslocamento");
   if (!erros.dataMobilizacao && !limpo.dataMobilizacao && (limpo.situacao === "mobilizada" || limpo.situacao === "desmobilizada")) {
     erros.dataMobilizacao = "Em que dia a frota chegou?";
   }
@@ -200,10 +200,11 @@ const agora = () => new Date().toISOString();
 const anota = (m, txt) => { (m.historico ||= []).push({ quando: agora(), texto: txt }); };
 
 const ROTULOS_MOB = { nome: "nome", local: "local", origem: "origem", destino: "destino", km: "KM",
-  deslocInicio: "início do deslocamento", deslocFim: "fim previsto do deslocamento", inicio: "início",
+  inicio: "início",
   fimPrevisto: "fim previsto", obs: "observações" };
 const ROTULOS_FROTA = { frota: "frota", carga: "carga", tipo: "tipo", motorista: "motorista",
-  dataMobilizacao: "data de mobilização", dataDesmobilizacao: "data de desmobilização" };
+  dataMobilizacao: "data de mobilização", dataDesmobilizacao: "data de desmobilização",
+  deslocInicio: "início do deslocamento", deslocFim: "fim previsto do deslocamento" };
 const mudou = (antes, depois, rotulos, fora = []) => Object.keys(rotulos)
   .filter(k => !fora.includes(k) && (antes[k] || "") !== (depois[k] || "")).map(k => rotulos[k]);
 
@@ -292,7 +293,21 @@ export const legivel = m => !!m && typeof m.id === "string" && typeof m.nome ===
 /** A frota guardada até 30/10/2026 tinha "placa" onde hoje é "carga". */
 export function atualizar(m) {
   for (const f of m.frotas) if (f.carga === undefined && "placa" in f) { f.carga = f.placa; delete f.placa; }
+  levarDeslocamento(m, m);
   return m;
+}
+
+/** Até 27/11/2026 as datas do deslocamento eram da mobilização; agora são de
+ *  cada frota. As que estavam na mobilização (`de`) passam para as frotas
+ *  dela que ainda não têm as suas. */
+function levarDeslocamento(m, de) {
+  const inicio = ehData(de.deslocInicio) ? de.deslocInicio : "";
+  const fim = ehData(de.deslocFim) && !(inicio && de.deslocFim < inicio) ? de.deslocFim : "";
+  if (inicio || fim) {
+    for (const f of m.frotas) if (!f.deslocInicio && !f.deslocFim) { f.deslocInicio = inicio; f.deslocFim = fim; }
+  }
+  delete m.deslocInicio;
+  delete m.deslocFim;
 }
 
 const historico = h => Array.isArray(h)
@@ -319,6 +334,7 @@ export function sanear(lista) {
       if (Object.keys(r.erros).length) continue;
       m.frotas.push({ id: typeof bf.id === "string" && bf.id ? bf.id : novoId(), ...r.limpo });
     }
+    levarDeslocamento(m, bruto);
     boas.push(m);
   }
   return { boas, ignoradas };
@@ -327,17 +343,18 @@ export function sanear(lista) {
 /** As mobilizações em CSV: uma linha por frota (a mobilização sem frota
  *  também sai, numa linha só). */
 export function planilha(lista, ref = hoje()) {
-  const cab = ["Mobilização", "Local", "Origem", "Destino", "KM", "Início do deslocamento", "Fim previsto do deslocamento",
+  const cab = ["Mobilização", "Local", "Origem", "Destino", "KM",
     "Início da mobilização", "Fim previsto da mobilização", "Situação da mobilização", "Frota", "Carga", "Tipo",
-    "Motorista", "Situação da frota", "Mobilização da frota", "Desmobilização da frota", "Atrasada"];
+    "Motorista", "Situação da frota", "Início do deslocamento", "Fim previsto do deslocamento",
+    "Mobilização da frota", "Desmobilização da frota", "Atrasada"];
   const linhas = [];
   for (const m of lista) {
     const km = m.km === "" || m.km == null ? "" : String(m.km).replace(".", ",");
-    const base = [m.nome, m.local, m.origem, m.destino, km, dataPlanilha(m.deslocInicio), dataPlanilha(m.deslocFim), dataPlanilha(m.inicio), dataPlanilha(m.fimPrevisto), SITUACOES_MOB[situacaoMob(m)]];
-    if (!m.frotas.length) linhas.push([...base, "", "", "", "", "", "", "", ""]);
+    const base = [m.nome, m.local, m.origem, m.destino, km, dataPlanilha(m.inicio), dataPlanilha(m.fimPrevisto), SITUACOES_MOB[situacaoMob(m)]];
+    if (!m.frotas.length) linhas.push([...base, "", "", "", "", "", "", "", "", "", ""]);
     for (const f of m.frotas) {
       linhas.push([...base, f.frota, f.carga, f.tipo, f.motorista, SITUACOES_FROTA[f.situacao],
-        dataPlanilha(f.dataMobilizacao), dataPlanilha(f.dataDesmobilizacao), atrasada(f, ref) ? "Sim" : ""]);
+        dataPlanilha(f.deslocInicio), dataPlanilha(f.deslocFim), dataPlanilha(f.dataMobilizacao), dataPlanilha(f.dataDesmobilizacao), atrasada(f, ref) ? "Sim" : ""]);
     }
   }
   return csv([cab, ...linhas]);

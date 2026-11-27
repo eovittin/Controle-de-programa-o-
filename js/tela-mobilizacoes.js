@@ -120,11 +120,9 @@ function cartaoMob(m, ref) {
   const doPeriodo = periodo(m.inicio, m.fimPrevisto);
   const sub = [m.local, doPeriodo ? "mobilização " + doPeriodo : ""].filter(Boolean).join(" · ");
   const temKm = m.km !== "" && m.km != null;
-  const quando = periodo(m.deslocInicio, m.deslocFim);
-  const rota = m.origem || m.destino || quando ? el("p", { class: "mob-rota" }, "Deslocamento: ",
-    m.origem || m.destino ? `${m.origem || "?"} → ${m.destino || "?"}` : null,
+  const rota = m.origem || m.destino ? el("p", { class: "mob-rota" }, "Deslocamento: ",
+    `${m.origem || "?"} → ${m.destino || "?"}`,
     temKm ? el("b", {}, ` · ${Number(m.km).toLocaleString("pt-BR")} km`) : null,
-    quando ? (m.origem || m.destino ? " · " : "") + quando : null,
     m.origem && m.destino ? [" · ", el("a", { href: linkMapa(m.origem, m.destino), target: "_blank", rel: "noopener" }, "ver rota")] : null)
     : null;
   const frotas = [...m.frotas].sort((a, b) => ORDEM_FROTA[a.situacao] - ORDEM_FROTA[b.situacao] ||
@@ -142,7 +140,9 @@ function cartaoMob(m, ref) {
 
 function datasDaFrota(f) {
   const chegou = f.situacao === "mobilizada" || f.situacao === "desmobilizada";
+  const viagem = periodo(f.deslocInicio, f.deslocFim);
   return [
+    viagem ? "deslocamento " + viagem : "",
     f.dataMobilizacao ? (chegou ? "mobilizada em " : "mobilização prevista ") + brCurto(f.dataMobilizacao) : "",
     f.dataDesmobilizacao ? (f.situacao === "desmobilizada" ? "desmobilizada em " : "desmobilização prevista ") + brCurto(f.dataDesmobilizacao) : "",
   ];
@@ -193,10 +193,6 @@ export function abrirMob(m = null) {
   const local = entrada("local", base.local, { placeholder: "Cidade, base ou endereço" });
   const inicio = entrada("inicio", base.inicio, { type: "date" });
   const fimPrevisto = entrada("fimPrevisto", base.fimPrevisto, { type: "date" });
-  const deslocInicio = entrada("deslocInicio", base.deslocInicio, { type: "date" });
-  const deslocFim = entrada("deslocFim", base.deslocFim, { type: "date" });
-  deslocInicio.addEventListener("change", () => { deslocFim.min = deslocInicio.value; });
-  deslocFim.min = deslocInicio.value;
   const obs = el("textarea", { id: "f-obs", rows: 3, value: base.obs || "", placeholder: "Contato no cliente, exigências, documentos…" });
 
   // origem e destino: ao sair do campo, o KM se calcula pela estrada
@@ -253,9 +249,7 @@ export function abrirMob(m = null) {
       campo("KM total (da origem ao destino)", el("div", {},
         el("div", { class: "km-linha" }, km, el("span", { class: "km-un" }, "km"), deNovo, mapa),
         estadoRota), { nome: "km" }),
-      el("div", { class: "linha-2" },
-        campo("Início", deslocInicio, { nome: "deslocInicio" }),
-        campo("Fim previsto", deslocFim, { nome: "deslocFim" }))),
+      el("p", { class: "dica" }, "O início e o fim previsto do deslocamento ficam em cada frota.")),
     el("fieldset", { class: "grupo-form" }, el("legend", {}, "Período da mobilização"),
       el("div", { class: "linha-2" },
         campo("Início", inicio, { nome: "inicio" }),
@@ -272,7 +266,7 @@ export function abrirMob(m = null) {
     if (calculando) await calculando;
     salvando = false;
     const { limpo, erros } = M.conferirMob({ nome: nome.value, local: local.value, origem: origem.value,
-      destino: destino.value, km: km.value, kmAuto, deslocInicio: deslocInicio.value, deslocFim: deslocFim.value, inicio: inicio.value, fimPrevisto: fimPrevisto.value, obs: obs.value });
+      destino: destino.value, km: km.value, kmAuto, inicio: inicio.value, fimPrevisto: fimPrevisto.value, obs: obs.value });
     if (!mostrarErros(form, erros)) return;
     if (m) {
       M.editarMob(m.id, limpo);
@@ -325,6 +319,10 @@ export function abrirFrota(m, f = null, preset = {}) {
   const motorista = entrada("motorista", base.motorista, { list: "sug-mob-motorista", placeholder: "Nome do motorista" });
   const dataMob = entrada("dataMobilizacao", base.dataMobilizacao, { type: "date" });
   const dataDesmob = entrada("dataDesmobilizacao", base.dataDesmobilizacao, { type: "date" });
+  const deslocInicio = entrada("deslocInicio", base.deslocInicio, { type: "date" });
+  const deslocFim = entrada("deslocFim", base.deslocFim, { type: "date" });
+  deslocInicio.addEventListener("change", () => { deslocFim.min = deslocInicio.value; });
+  deslocFim.min = deslocInicio.value;
   // a frota com um tipo que saiu da lista continua com ele até escolher outro
   const tipos = !tipo || M.TIPOS.includes(tipo) ? M.TIPOS : [...M.TIPOS, tipo];
   const segTipo = segmentos(tipos.map(t => [t, M.TIPOS.includes(t) ? t : `${t} (tipo antigo)`]), tipo, v => { tipo = v; },
@@ -356,6 +354,12 @@ export function abrirFrota(m, f = null, preset = {}) {
     campo("Situação", segmentos(Object.entries(M.SITUACOES_FROTA), situacao, v => { situacao = v; verDatas(); },
       { rotulo: "Situação", classe: "chips" }), { nome: "situacao" }),
     el("div", { class: "linha-2" }, campoMob, campoDesmob),
+    el("fieldset", { class: "grupo-form" }, el("legend", {}, "Deslocamento"),
+      m.origem || m.destino ? el("p", { class: "dica" }, `${m.origem || "?"} → ${m.destino || "?"}` +
+        (m.km !== "" && m.km != null ? ` · ${Number(m.km).toLocaleString("pt-BR")} km` : "")) : null,
+      el("div", { class: "linha-2" },
+        campo("Início", deslocInicio, { nome: "deslocInicio" }),
+        campo("Fim previsto", deslocFim, { nome: "deslocFim" }))),
     el("button", { type: "submit", hidden: true }));
   verDatas();
 
@@ -365,7 +369,8 @@ export function abrirFrota(m, f = null, preset = {}) {
 
   function salvar(outra = false) {
     const { limpo, erros } = M.conferirFrota({ frota: frota.value, carga: carga.value, tipo, motorista: motorista.value,
-      situacao, dataMobilizacao: dataMob.value, dataDesmobilizacao: dataDesmob.value }, m, f?.id);
+      situacao, dataMobilizacao: dataMob.value, dataDesmobilizacao: dataDesmob.value,
+      deslocInicio: deslocInicio.value, deslocFim: deslocFim.value }, m, f?.id);
     if (!Object.keys(erros).length && limpo.frota !== f?.frota && avisada !== limpo.frota) {
       const em = M.emOutra(limpo.frota, m.id);
       if (em) {
@@ -383,7 +388,8 @@ export function abrirFrota(m, f = null, preset = {}) {
     if (outra) {
       redesenhar();
       avisar(`${limpo.frota} adicionada.`);
-      abrirFrota(m, null, { situacao: limpo.situacao, dataMobilizacao: limpo.dataMobilizacao, dataDesmobilizacao: limpo.dataDesmobilizacao });
+      abrirFrota(m, null, { situacao: limpo.situacao, dataMobilizacao: limpo.dataMobilizacao, dataDesmobilizacao: limpo.dataDesmobilizacao,
+        deslocInicio: limpo.deslocInicio, deslocFim: limpo.deslocFim });
       return;
     }
     pronto(`${limpo.frota} adicionada.`);

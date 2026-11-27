@@ -331,6 +331,7 @@ input.busca:focus { background-color: var(--papel); }
   display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0;
   border: 1px solid var(--linha); border-radius: 12px; padding: 10px 14px 14px; background: var(--papel2);
 }
+p.dica { font-size: 12.5px; color: var(--fraco); }
 .grupo-form legend { font-size: 11.5px; font-weight: 750; text-transform: uppercase; letter-spacing: .07em; color: var(--fraco); padding: 0 6px; }
 .km-linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .campo .km-linha input { width: 130px; flex: none; }
