@@ -196,16 +196,16 @@ test("carregar ignora mobilização ilegível", () => {
 
 test("planilha das mobilizações: uma linha por frota", () => {
   D.apagarTudo();
-  const m = mob({ nome: "Contrato; com ponto e vírgula", origem: "Mossoró, RN", destino: "Alto do Rodrigues, RN", km: "87,5" });
+  const m = mob({ nome: "Contrato; com ponto e vírgula", projeto: "CapEx", origem: "Mossoró, RN", destino: "Alto do Rodrigues, RN", km: "87,5" });
   frota(m, { frota: "617", carga: "Transformador 40t", tipo: "Prancha 06 eixos com dolly", motorista: "Zé", dataMobilizacao: "2026-10-20",
     deslocInicio: "2026-10-19", deslocFim: "2026-10-20" });
   frota(m, { frota: "620" });
   mob({ nome: "Vazia" });
   const linhas = M.planilha(M.todas(), "2026-10-25").split("\r\n");
-  assert.ok(linhas[0].startsWith("﻿Mobilização;Local;Origem;Destino;KM;Início da mobilização;Fim previsto da mobilização;Situação da mobilização;Frota;Carga;Tipo;Motorista;Situação da frota;Início do deslocamento;Fim previsto do deslocamento;Mobilização da frota;"));
+  assert.ok(linhas[0].startsWith("﻿Mobilização;Projeto;Local;Origem;Destino;KM;Início da mobilização;Fim previsto da mobilização;Situação da mobilização;Frota;Carga;Tipo;Motorista;Situação da frota;Início do deslocamento;Fim previsto do deslocamento;Mobilização da frota;"));
   assert.equal(linhas.length, 4);
-  assert.equal(linhas[1], '"Contrato; com ponto e vírgula";Alto do Rodrigues;Mossoró, RN;Alto do Rodrigues, RN;87,5;20/10/2026;;Planejada;F-617;Transformador 40t;Prancha 06 eixos com dolly;Zé;Aguardando;19/10/2026;20/10/2026;20/10/2026;;Sim');
-  assert.equal(linhas[3], "Vazia;Alto do Rodrigues;;;;20/10/2026;;Sem frotas;;;;;;;;;;");
+  assert.equal(linhas[1], '"Contrato; com ponto e vírgula";CapEx;Alto do Rodrigues;Mossoró, RN;Alto do Rodrigues, RN;87,5;20/10/2026;;Planejada;F-617;Transformador 40t;Prancha 06 eixos com dolly;Zé;Aguardando;19/10/2026;20/10/2026;20/10/2026;;Sim');
+  assert.equal(linhas[3], "Vazia;;Alto do Rodrigues;;;;20/10/2026;;Sem frotas;;;;;;;;;;");
 });
 
 test("o mês de cada mobilização: qualquer data dela conta", () => {
@@ -243,4 +243,16 @@ test("as datas do deslocamento que eram da mobilização passam para as frotas",
   const volta = M.porId("x");
   assert.equal(volta.deslocInicio, undefined);
   assert.deepEqual([volta.frotas[0].deslocInicio, volta.frotas[0].deslocFim], ["2026-11-23", "2026-12-09"]);
+});
+
+test("projeto: texto livre, na busca, no histórico e nas sugestões", () => {
+  D.apagarTudo();
+  const a = mob({ nome: "Frota 384", projeto: "  Ampliação   da subestação " });
+  assert.equal(a.projeto, "Ampliação da subestação");
+  mob({ nome: "Frota 1137", projeto: "CapEx" });
+  mob({ nome: "Frota 700", projeto: "CapEx" });
+  assert.deepEqual(M.projetos(), ["CapEx", "Ampliação da subestação"], "os mais usados primeiro");
+  assert.ok(M.casaBusca(a, "subestacao"));
+  M.editarMob(a.id, M.conferirMob({ ...a, projeto: "CapEx" }).limpo);
+  assert.equal(a.historico.at(-1).texto, "Editada: projeto");
 });

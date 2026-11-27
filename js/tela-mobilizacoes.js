@@ -118,7 +118,7 @@ function cartaoMob(m, ref) {
   const contas = m.frotas.length ? [plural(m.frotas.length, "frota", "frotas"),
     ...Object.keys(PLURAIS).filter(k => c[k]).map(k => plural(c[k], ...PLURAIS[k]))].join(" · ") : "";
   const doPeriodo = periodo(m.inicio, m.fimPrevisto);
-  const sub = [m.local, doPeriodo ? "mobilização " + doPeriodo : ""].filter(Boolean).join(" · ");
+  const sub = [m.projeto ? "Projeto: " + m.projeto : "", m.local, doPeriodo ? "mobilização " + doPeriodo : ""].filter(Boolean).join(" · ");
   const temKm = m.km !== "" && m.km != null;
   const rota = m.origem || m.destino ? el("p", { class: "mob-rota" }, "Deslocamento: ",
     `${m.origem || "?"} → ${m.destino || "?"}`,
@@ -191,6 +191,7 @@ export function abrirMob(m = null) {
   const base = m || { inicio: hoje() };
   const nome = entrada("nome", base.nome, { placeholder: "Ex.: Contrato Petrobras — Alto do Rodrigues", autofocus: true });
   const local = entrada("local", base.local, { placeholder: "Cidade, base ou endereço" });
+  const projeto = entrada("projeto", base.projeto, { list: "sug-mob-projeto", placeholder: "Ex.: CapEx, Ampliação da subestação…" });
   const inicio = entrada("inicio", base.inicio, { type: "date" });
   const fimPrevisto = entrada("fimPrevisto", base.fimPrevisto, { type: "date" });
   const obs = el("textarea", { id: "f-obs", rows: 3, value: base.obs || "", placeholder: "Contato no cliente, exigências, documentos…" });
@@ -242,6 +243,9 @@ export function abrirMob(m = null) {
   const form = el("form", { class: "form", novalidate: true, onsubmit: e => { e.preventDefault(); salvar(); } },
     campo("Nome *", nome, { nome: "nome", dica: "O contrato, o cliente ou a obra." }),
     campo("Local", local, { nome: "local" }),
+    lista("sug-mob-projeto", M.projetos()),
+    el("fieldset", { class: "grupo-form" }, el("legend", {}, "Projeto"),
+      campo("Nome ou código do projeto", projeto, { nome: "projeto" })),
     el("fieldset", { class: "grupo-form" }, el("legend", {}, "Deslocamento"),
       el("div", { class: "linha-2" },
         campo("Origem", origem, { nome: "origem" }),
@@ -265,7 +269,7 @@ export function abrirMob(m = null) {
     // a conta da estrada ainda em andamento: espera ela terminar
     if (calculando) await calculando;
     salvando = false;
-    const { limpo, erros } = M.conferirMob({ nome: nome.value, local: local.value, origem: origem.value,
+    const { limpo, erros } = M.conferirMob({ nome: nome.value, projeto: projeto.value, local: local.value, origem: origem.value,
       destino: destino.value, km: km.value, kmAuto, inicio: inicio.value, fimPrevisto: fimPrevisto.value, obs: obs.value });
     if (!mostrarErros(form, erros)) return;
     if (m) {

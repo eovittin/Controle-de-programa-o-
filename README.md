@@ -83,6 +83,8 @@ de uma vez (o jeito de antes, para a viagem que só se conclui no fim).
 
 Em **Gestão → Mobilizações**. Uma mobilização é um contrato, cliente ou obra
 para onde a operação manda frotas: tem **nome** (obrigatório), **local**, o
+quadro **Projeto** (nome ou código do projeto, em texto livre, com os já
+digitados como sugestão; aparece no cartão, entra na busca e na planilha), o
 quadro **Deslocamento** (a viagem: **origem**, **destino** e **KM total**), o
 quadro **Período da mobilização** (o **início** e o **fim previsto** da
 mobilização inteira) e observações. O **início e o fim previsto do

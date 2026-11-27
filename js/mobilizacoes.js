@@ -57,7 +57,7 @@ export function contas(m) {
 
 export function casaBusca(m, termo) {
   if (!termo) return true;
-  const alvo = semAcento([m.nome, m.local, m.origem, m.destino, m.obs, ...m.frotas.flatMap(f => [f.frota, f.carga, f.tipo, f.motorista])].join(" "));
+  const alvo = semAcento([m.nome, m.projeto, m.local, m.origem, m.destino, m.obs, ...m.frotas.flatMap(f => [f.frota, f.carga, f.tipo, f.motorista])].join(" "));
   return semAcento(termo).split(/\s+/).filter(Boolean).every(p => alvo.includes(p));
 }
 
@@ -94,11 +94,15 @@ export function meses(lista) {
 }
 
 /** As frotas e os motoristas já digitados, os mais usados primeiro. */
-export function sugestoes(campo, extras = []) {
+export const sugestoes = (campo, extras = []) =>
+  maisUsados([...banco.mobilizacoes.flatMap(m => m.frotas.map(f => f[campo])), ...extras]);
+
+/** Os projetos já digitados, os mais usados primeiro. */
+export const projetos = () => maisUsados(banco.mobilizacoes.map(m => m.projeto));
+
+function maisUsados(valores) {
   const conta = new Map();
-  for (const v of [...banco.mobilizacoes.flatMap(m => m.frotas.map(f => f[campo])), ...extras]) {
-    if (v) conta.set(v, (conta.get(v) || 0) + 1);
-  }
+  for (const v of valores) if (v) conta.set(v, (conta.get(v) || 0) + 1);
   return [...conta].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR", { numeric: true })).map(([v]) => v).slice(0, 60);
 }
 
@@ -145,6 +149,7 @@ export function conferirMob(d) {
   const km = lerKm(d.km);
   const limpo = {
     nome: texto(d.nome, 120),
+    projeto: texto(d.projeto, 120),
     local: texto(d.local),
     origem: texto(d.origem),
     destino: texto(d.destino),
@@ -199,7 +204,7 @@ export function conferirFrota(d, m = null, id = null) {
 const agora = () => new Date().toISOString();
 const anota = (m, txt) => { (m.historico ||= []).push({ quando: agora(), texto: txt }); };
 
-const ROTULOS_MOB = { nome: "nome", local: "local", origem: "origem", destino: "destino", km: "KM",
+const ROTULOS_MOB = { nome: "nome", projeto: "projeto", local: "local", origem: "origem", destino: "destino", km: "KM",
   inicio: "início",
   fimPrevisto: "fim previsto", obs: "observações" };
 const ROTULOS_FROTA = { frota: "frota", carga: "carga", tipo: "tipo", motorista: "motorista",
@@ -343,14 +348,14 @@ export function sanear(lista) {
 /** As mobilizações em CSV: uma linha por frota (a mobilização sem frota
  *  também sai, numa linha só). */
 export function planilha(lista, ref = hoje()) {
-  const cab = ["Mobilização", "Local", "Origem", "Destino", "KM",
+  const cab = ["Mobilização", "Projeto", "Local", "Origem", "Destino", "KM",
     "Início da mobilização", "Fim previsto da mobilização", "Situação da mobilização", "Frota", "Carga", "Tipo",
     "Motorista", "Situação da frota", "Início do deslocamento", "Fim previsto do deslocamento",
     "Mobilização da frota", "Desmobilização da frota", "Atrasada"];
   const linhas = [];
   for (const m of lista) {
     const km = m.km === "" || m.km == null ? "" : String(m.km).replace(".", ",");
-    const base = [m.nome, m.local, m.origem, m.destino, km, dataPlanilha(m.inicio), dataPlanilha(m.fimPrevisto), SITUACOES_MOB[situacaoMob(m)]];
+    const base = [m.nome, m.projeto, m.local, m.origem, m.destino, km, dataPlanilha(m.inicio), dataPlanilha(m.fimPrevisto), SITUACOES_MOB[situacaoMob(m)]];
     if (!m.frotas.length) linhas.push([...base, "", "", "", "", "", "", "", "", "", ""]);
     for (const f of m.frotas) {
       linhas.push([...base, f.frota, f.carga, f.tipo, f.motorista, SITUACOES_FROTA[f.situacao],
