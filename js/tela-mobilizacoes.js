@@ -76,10 +76,10 @@ function resumo(todas, ref) {
     num(atrasadas, "Atrasadas", atrasadas ? "alerta" : ""));
 }
 
-function periodo(m) {
-  if (m.inicio && m.fimPrevisto) return `${brCurto(m.inicio)} a ${brCurto(m.fimPrevisto)}`;
-  if (m.inicio) return `desde ${brCurto(m.inicio)}`;
-  return m.fimPrevisto ? `até ${brCurto(m.fimPrevisto)}` : "";
+function periodo(de, ate) {
+  if (de && ate) return `${brCurto(de)} a ${brCurto(ate)}`;
+  if (de) return `desde ${brCurto(de)}`;
+  return ate ? `até ${brCurto(ate)}` : "";
 }
 
 function cartaoMob(m, ref) {
@@ -87,11 +87,14 @@ function cartaoMob(m, ref) {
   const c = M.contas(m);
   const contas = m.frotas.length ? [plural(m.frotas.length, "frota", "frotas"),
     ...Object.keys(PLURAIS).filter(k => c[k]).map(k => plural(c[k], ...PLURAIS[k]))].join(" · ") : "";
-  const sub = [m.local, periodo(m)].filter(Boolean).join(" · ");
+  const doPeriodo = periodo(m.inicio, m.fimPrevisto);
+  const sub = [m.local, doPeriodo ? "mobilização " + doPeriodo : ""].filter(Boolean).join(" · ");
   const temKm = m.km !== "" && m.km != null;
-  const rota = m.origem || m.destino ? el("p", { class: "mob-rota" },
-    `${m.origem || "?"} → ${m.destino || "?"}`,
+  const quando = periodo(m.deslocInicio, m.deslocFim);
+  const rota = m.origem || m.destino || quando ? el("p", { class: "mob-rota" }, "Deslocamento: ",
+    m.origem || m.destino ? `${m.origem || "?"} → ${m.destino || "?"}` : null,
     temKm ? el("b", {}, ` · ${Number(m.km).toLocaleString("pt-BR")} km`) : null,
+    quando ? (m.origem || m.destino ? " · " : "") + quando : null,
     m.origem && m.destino ? [" · ", el("a", { href: linkMapa(m.origem, m.destino), target: "_blank", rel: "noopener" }, "ver rota")] : null)
     : null;
   const frotas = [...m.frotas].sort((a, b) => ORDEM_FROTA[a.situacao] - ORDEM_FROTA[b.situacao] ||
@@ -160,6 +163,10 @@ export function abrirMob(m = null) {
   const local = entrada("local", base.local, { placeholder: "Cidade, base ou endereço" });
   const inicio = entrada("inicio", base.inicio, { type: "date" });
   const fimPrevisto = entrada("fimPrevisto", base.fimPrevisto, { type: "date" });
+  const deslocInicio = entrada("deslocInicio", base.deslocInicio, { type: "date" });
+  const deslocFim = entrada("deslocFim", base.deslocFim, { type: "date" });
+  deslocInicio.addEventListener("change", () => { deslocFim.min = deslocInicio.value; });
+  deslocFim.min = deslocInicio.value;
   const obs = el("textarea", { id: "f-obs", rows: 3, value: base.obs || "", placeholder: "Contato no cliente, exigências, documentos…" });
 
   // origem e destino: ao sair do campo, o KM se calcula pela estrada
@@ -209,15 +216,20 @@ export function abrirMob(m = null) {
   const form = el("form", { class: "form", novalidate: true, onsubmit: e => { e.preventDefault(); salvar(); } },
     campo("Nome *", nome, { nome: "nome", dica: "O contrato, o cliente ou a obra." }),
     campo("Local", local, { nome: "local" }),
-    el("div", { class: "linha-2" },
-      campo("Origem", origem, { nome: "origem" }),
-      campo("Destino", destino, { nome: "destino" })),
-    campo("KM total (da origem ao destino)", el("div", {},
-      el("div", { class: "km-linha" }, km, el("span", { class: "km-un" }, "km"), deNovo, mapa),
-      estadoRota), { nome: "km" }),
-    el("div", { class: "linha-2" },
-      campo("Início", inicio, { nome: "inicio" }),
-      campo("Fim previsto", fimPrevisto, { nome: "fimPrevisto" })),
+    el("fieldset", { class: "grupo-form" }, el("legend", {}, "Deslocamento"),
+      el("div", { class: "linha-2" },
+        campo("Origem", origem, { nome: "origem" }),
+        campo("Destino", destino, { nome: "destino" })),
+      campo("KM total (da origem ao destino)", el("div", {},
+        el("div", { class: "km-linha" }, km, el("span", { class: "km-un" }, "km"), deNovo, mapa),
+        estadoRota), { nome: "km" }),
+      el("div", { class: "linha-2" },
+        campo("Início", deslocInicio, { nome: "deslocInicio" }),
+        campo("Fim previsto", deslocFim, { nome: "deslocFim" }))),
+    el("fieldset", { class: "grupo-form" }, el("legend", {}, "Período da mobilização"),
+      el("div", { class: "linha-2" },
+        campo("Início", inicio, { nome: "inicio" }),
+        campo("Fim previsto", fimPrevisto, { nome: "fimPrevisto" }))),
     campo("Observações", obs, { nome: "obs" }),
     el("button", { type: "submit", hidden: true }),
     m ? historico(m) : null);
@@ -230,7 +242,7 @@ export function abrirMob(m = null) {
     if (calculando) await calculando;
     salvando = false;
     const { limpo, erros } = M.conferirMob({ nome: nome.value, local: local.value, origem: origem.value,
-      destino: destino.value, km: km.value, kmAuto, inicio: inicio.value, fimPrevisto: fimPrevisto.value, obs: obs.value });
+      destino: destino.value, km: km.value, kmAuto, deslocInicio: deslocInicio.value, deslocFim: deslocFim.value, inicio: inicio.value, fimPrevisto: fimPrevisto.value, obs: obs.value });
     if (!mostrarErros(form, erros)) return;
     if (m) {
       M.editarMob(m.id, limpo);

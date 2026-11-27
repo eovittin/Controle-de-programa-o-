@@ -82,9 +82,10 @@ de uma vez (o jeito de antes, para a viagem que só se conclui no fim).
 ## Mobilizações
 
 Em **Gestão → Mobilizações**. Uma mobilização é um contrato, cliente ou obra
-para onde a operação manda frotas: tem **nome** (obrigatório), **local**,
-**origem**, **destino**, **KM total**, **início**, **fim previsto** e
-observações.
+para onde a operação manda frotas: tem **nome** (obrigatório), **local**, o
+quadro **Deslocamento** (a viagem: **origem**, **destino**, **KM total**,
+**início** e **fim previsto**), o quadro **Período da mobilização** (o
+**início** e o **fim previsto** da mobilização inteira) e observações.
 
 **O KM se calcula sozinho**: ao sair do campo Origem ou Destino, com os dois
 preenchidos, o site acha os dois lugares no OpenStreetMap (Nominatim) e a

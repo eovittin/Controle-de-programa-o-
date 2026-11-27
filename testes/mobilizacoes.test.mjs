@@ -40,11 +40,19 @@ test("origem, destino e o KM como for digitado", () => {
   assert.ok(M.conferirMob({ nome: "x", km: "muito" }).erros.km);
   assert.ok(M.conferirMob({ nome: "x", km: "-5" }).erros.km);
 
+  // o deslocamento tem datas próprias, em ordem
+  const desloc = M.conferirMob({ nome: "x", deslocInicio: "2026-11-27", deslocFim: "2026-11-29" });
+  assert.deepEqual(desloc.erros, {});
+  assert.equal(desloc.limpo.deslocFim, "2026-11-29");
+  assert.match(M.conferirMob({ nome: "x", deslocInicio: "2026-11-27", deslocFim: "2026-11-26" }).erros.deslocFim, /fim do deslocamento/);
+
   // mudar a rota fica no histórico
   D.apagarTudo();
   const m = mob();
   M.editarMob(m.id, M.conferirMob({ ...m, origem: "Mossoró, RN", destino: "Natal, RN", km: 278, kmAuto: true }).limpo);
   assert.equal(m.historico.at(-1).texto, "Editada: origem, destino, KM");
+  M.editarMob(m.id, M.conferirMob({ ...m, deslocInicio: "2026-11-27", deslocFim: "2026-11-28" }).limpo);
+  assert.equal(m.historico.at(-1).texto, "Editada: início do deslocamento, fim previsto do deslocamento");
   assert.ok(M.casaBusca(m, "natal"));
 });
 
@@ -186,13 +194,14 @@ test("carregar ignora mobilização ilegível", () => {
 
 test("planilha das mobilizações: uma linha por frota", () => {
   D.apagarTudo();
-  const m = mob({ nome: "Contrato; com ponto e vírgula", origem: "Mossoró, RN", destino: "Alto do Rodrigues, RN", km: "87,5" });
+  const m = mob({ nome: "Contrato; com ponto e vírgula", origem: "Mossoró, RN", destino: "Alto do Rodrigues, RN", km: "87,5",
+    deslocInicio: "2026-10-19", deslocFim: "2026-10-20" });
   frota(m, { frota: "617", carga: "Transformador 40t", tipo: "Prancha 06 eixos com dolly", motorista: "Zé", dataMobilizacao: "2026-10-20" });
   frota(m, { frota: "620" });
   mob({ nome: "Vazia" });
   const linhas = M.planilha(M.todas(), "2026-10-25").split("\r\n");
-  assert.ok(linhas[0].startsWith("﻿Mobilização;Local;Origem;Destino;KM;Início;"));
+  assert.ok(linhas[0].startsWith("﻿Mobilização;Local;Origem;Destino;KM;Início do deslocamento;Fim previsto do deslocamento;Início da mobilização;"));
   assert.equal(linhas.length, 4);
-  assert.equal(linhas[1], '"Contrato; com ponto e vírgula";Alto do Rodrigues;Mossoró, RN;Alto do Rodrigues, RN;87,5;20/10/2026;;Planejada;F-617;Transformador 40t;Prancha 06 eixos com dolly;Zé;Aguardando;20/10/2026;;Sim');
-  assert.ok(linhas[3].startsWith("Vazia;Alto do Rodrigues;;;;20/10/2026;;Sem frotas;;"));
+  assert.equal(linhas[1], '"Contrato; com ponto e vírgula";Alto do Rodrigues;Mossoró, RN;Alto do Rodrigues, RN;87,5;19/10/2026;20/10/2026;20/10/2026;;Planejada;F-617;Transformador 40t;Prancha 06 eixos com dolly;Zé;Aguardando;20/10/2026;;Sim');
+  assert.ok(linhas[3].startsWith("Vazia;Alto do Rodrigues;;;;;;20/10/2026;;Sem frotas;;"));
 });
