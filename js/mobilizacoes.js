@@ -4,7 +4,7 @@
 // mudam pelas funções daqui, e cada mudança entra no histórico da mobilização.
 
 import { banco, gravar } from "./armazem.js";
-import { hoje, ehData, texto, normalizaFrota, semAcento, novoId, brCurto, dataPlanilha, csv } from "./util.js";
+import { hoje, ehData, texto, normalizaFrota, semAcento, novoId, brCurto, dataPlanilha, csv, somaMes } from "./util.js";
 
 export const TIPOS = ["Cavalo mecânico", "Bitrem", "Prancha 04 eixos", "Prancha 04 eixos com dolly", "Prancha 05 eixos",
   "Prancha 06 eixos", "Prancha 06 eixos com dolly", "Linha de eixo", "Carga seca", "Veículo leve", "Outro"];
@@ -59,6 +59,37 @@ export function casaBusca(m, termo) {
   if (!termo) return true;
   const alvo = semAcento([m.nome, m.local, m.origem, m.destino, m.obs, ...m.frotas.flatMap(f => [f.frota, f.carga, f.tipo, f.motorista])].join(" "));
   return semAcento(termo).split(/\s+/).filter(Boolean).every(p => alvo.includes(p));
+}
+
+/** A primeira e a última data da mobilização — as dela, as do deslocamento e
+ *  as das frotas —, ou o dia em que foi criada, se não tem nenhuma. */
+export function periodoTotal(m) {
+  const datas = [m.inicio, m.fimPrevisto, m.deslocInicio, m.deslocFim,
+    ...m.frotas.flatMap(f => [f.dataMobilizacao, f.dataDesmobilizacao])].filter(ehData).sort();
+  if (datas.length) return [datas[0], datas.at(-1)];
+  const criada = String(m.criadaEm || "").slice(0, 10);
+  return ehData(criada) ? [criada, criada] : null;
+}
+
+/** A mobilização aconteceu no mês "2026-11"? Vale qualquer data dela no mês;
+ *  a que atravessa meses conta em todos. */
+export function noMes(m, mes) {
+  const p = periodoTotal(m);
+  return !!p && p[0].slice(0, 7) <= mes && p[1].slice(0, 7) >= mes;
+}
+
+/** Os meses que têm mobilização, do mais novo ao mais velho: [["2026-11", 3], …]. */
+export function meses(lista) {
+  const conta = new Map();
+  for (const m of lista) {
+    const p = periodoTotal(m);
+    if (!p) continue;
+    // até 36 meses, para uma data digitada errada não encher a lista
+    for (let mes = p[0].slice(0, 7), n = 0; mes <= p[1].slice(0, 7) && n < 36; mes = somaMes(mes, 1), n++) {
+      conta.set(mes, (conta.get(mes) || 0) + 1);
+    }
+  }
+  return [...conta].sort((a, b) => b[0].localeCompare(a[0]));
 }
 
 /** As frotas e os motoristas já digitados, os mais usados primeiro. */

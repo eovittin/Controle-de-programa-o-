@@ -133,7 +133,13 @@ conferir). Tocar na frota abre para editar ou **remover da mobilização** (com
 - A **situação da mobilização** sai das frotas: Sem frotas, Planejada,
   Mobilizando, Ativa ou Encerrada (todas desmobilizadas).
 - No alto, os números: mobilizações em andamento, frotas mobilizadas, em
-  mobilização, aguardando e atrasadas. A busca acha mobilização, frota, carga
+  mobilização, aguardando e atrasadas.
+- **Filtro por mês**: o seletor de mês lista os meses que têm mobilização
+  (com quantas). Uma mobilização conta no mês de qualquer data dela — o
+  período, o deslocamento e as datas das frotas —, e a que atravessa meses
+  aparece em todos. Escolher um mês mostra também as encerradas, e os números
+  do alto passam a ser os do mês: quantas mobilizações, o **KM total**, as
+  frotas, as mobilizadas e as atrasadas. O Excel baixa o que está na tela. A busca acha mobilização, frota, carga
   e motorista; o filtro mostra as em andamento, as encerradas ou todas;
   **Excel** baixa a lista com uma linha por frota.
 - Tudo o que muda fica no **histórico** da mobilização (em *Editar*):

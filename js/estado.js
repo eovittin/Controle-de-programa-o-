@@ -15,6 +15,7 @@ export const ui = {
   periodo: "mes",             // Lista
   filtro: "todas",            // Lista
   filtroMob: "abertas",       // Mobilizações
+  mesMob: "",                 // Mobilizações: "2026-11", ou "" para todos os meses
 };
 
 let tudo = () => {}, corpo = () => {};

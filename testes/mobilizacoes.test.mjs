@@ -205,3 +205,19 @@ test("planilha das mobilizações: uma linha por frota", () => {
   assert.equal(linhas[1], '"Contrato; com ponto e vírgula";Alto do Rodrigues;Mossoró, RN;Alto do Rodrigues, RN;87,5;19/10/2026;20/10/2026;20/10/2026;;Planejada;F-617;Transformador 40t;Prancha 06 eixos com dolly;Zé;Aguardando;20/10/2026;;Sim');
   assert.ok(linhas[3].startsWith("Vazia;Alto do Rodrigues;;;;;;20/10/2026;;Sem frotas;;"));
 });
+
+test("o mês de cada mobilização: qualquer data dela conta", () => {
+  D.apagarTudo();
+  const nov = mob({ nome: "Só novembro", inicio: "2026-11-05" });
+  const atravessa = mob({ nome: "Nov a jan", inicio: "2026-11-27", deslocInicio: "2026-11-30", deslocFim: "2026-12-02" });
+  frota(atravessa, { frota: "617", situacao: "desmobilizada", dataMobilizacao: "2026-12-01", dataDesmobilizacao: "2027-01-10" });
+  const semData = M.criarMob(M.conferirMob({ nome: "Sem data" }).limpo);
+  semData.criadaEm = "2026-10-15T12:00:00Z";
+
+  assert.deepEqual(M.periodoTotal(atravessa), ["2026-11-27", "2027-01-10"]);
+  assert.deepEqual(M.periodoTotal(semData), ["2026-10-15", "2026-10-15"], "sem data: o dia em que foi criada");
+  assert.ok(M.noMes(nov, "2026-11") && !M.noMes(nov, "2026-12"));
+  assert.ok(M.noMes(atravessa, "2026-11") && M.noMes(atravessa, "2026-12") && M.noMes(atravessa, "2027-01"));
+  assert.ok(!M.noMes(atravessa, "2027-02"));
+  assert.deepEqual(M.meses(M.todas()), [["2027-01", 1], ["2026-12", 1], ["2026-11", 2], ["2026-10", 1]]);
+});

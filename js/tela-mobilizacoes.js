@@ -2,7 +2,7 @@
 // dela, e as caixas de criar e editar a mobilização e de adicionar e editar
 // uma frota.
 
-import { el, hoje, brCurto, plural, normalizaFrota } from "./util.js";
+import { el, hoje, brCurto, plural, normalizaFrota, nomeMes } from "./util.js";
 import * as M from "./mobilizacoes.js";
 import * as D from "./dados.js";
 import { ui, redesenhar, redesenharCorpo } from "./estado.js";
@@ -21,7 +21,8 @@ const PLURAIS = { aguardando: ["aguardando", "aguardando"], mobilizando: ["em mo
 const ORDEM_FROTA = { mobilizando: 0, aguardando: 1, mobilizada: 2, desmobilizada: 3 };
 
 const encerrada = m => M.situacaoMob(m) === "encerrada";
-const passa = m => ui.filtroMob === "todas" || (ui.filtroMob === "encerradas") === encerrada(m);
+const passa = m => (ui.filtroMob === "todas" || (ui.filtroMob === "encerradas") === encerrada(m)) &&
+  (!ui.mesMob || M.noMes(m, ui.mesMob));
 
 /** As em andamento primeiro, as mais recentes no alto. */
 const ordem = (a, b) => encerrada(a) - encerrada(b) ||
@@ -39,6 +40,7 @@ export const mobilizacoes = {
         placeholder: "Buscar mobilização, frota, carga, motorista…",
         oninput: e => { ui.busca = e.target.value; redesenharCorpo(); },
       }),
+      seletorMes(),
       el("select", { "aria-label": "Situação", onchange: e => { ui.filtroMob = e.target.value; redesenharCorpo(); } },
         FILTROS.map(([v, n]) => el("option", { value: v, selected: v === ui.filtroMob }, n))),
       el("button", { type: "button", onclick: () => {
@@ -58,22 +60,50 @@ export const mobilizacoes = {
     }
     const l = listaDaTela();
     return el("div", { class: "mobs" },
-      resumo(todas, ref),
-      l.length ? l.map(m => cartaoMob(m, ref)) : el("div", { class: "cartao" }, vazio("Nenhuma mobilização com esses filtros.")));
+      ui.mesMob ? resumoDoMes(l, ref) : resumo(todas, ref),
+      l.length ? l.map(m => cartaoMob(m, ref)) : el("div", { class: "cartao" }, vazio(ui.mesMob
+        ? `Nenhuma mobilização em ${nomeMes(ui.mesMob)} com esses filtros.` : "Nenhuma mobilização com esses filtros.")));
   },
 };
+
+/** O mês: todos, ou um dos meses que têm mobilização (com quantas). Escolher
+ *  um mês mostra também as encerradas — é ver tudo o que houve nele. */
+function seletorMes() {
+  const comMob = M.meses(M.todas());
+  const opcoes = [["", "Todos os meses"], ...comMob.map(([mes, n]) => [mes, `${nomeMes(mes)} (${n})`])];
+  if (ui.mesMob && !comMob.some(([mes]) => mes === ui.mesMob)) opcoes.push([ui.mesMob, `${nomeMes(ui.mesMob)} (0)`]);
+  return el("select", { class: "filtro-mes", "aria-label": "Mês", onchange: e => {
+    ui.mesMob = e.target.value;
+    if (ui.mesMob && ui.filtroMob === "abertas") ui.filtroMob = "todas";
+    redesenhar();
+  } }, opcoes.map(([v, n]) => el("option", { value: v, selected: v === ui.mesMob }, n)));
+}
+
+const numero = (valor, rotulo, classe = "") => el("div", { class: "num " + classe }, el("b", {}, String(valor)), el("span", {}, rotulo));
+
+/** Os números do mês escolhido, das mobilizações que estão na tela. */
+function resumoDoMes(lista, ref) {
+  const frotas = lista.flatMap(m => m.frotas);
+  const km = lista.reduce((s, m) => s + (Number(m.km) || 0), 0);
+  const atrasadas = frotas.filter(f => M.atrasada(f, ref)).length;
+  return el("div", { class: "nums" },
+    numero(lista.length, `${lista.length === 1 ? "Mobilização" : "Mobilizações"} em ${nomeMes(ui.mesMob)}`),
+    numero(km.toLocaleString("pt-BR"), "KM total (origem → destino)"),
+    numero(frotas.length, "Frotas"),
+    numero(frotas.filter(f => f.situacao === "mobilizada").length, "Frotas mobilizadas"),
+    numero(atrasadas, "Atrasadas", atrasadas ? "alerta" : ""));
+}
 
 function resumo(todas, ref) {
   const frotas = todas.flatMap(m => m.frotas);
   const n = s => frotas.filter(f => f.situacao === s).length;
   const atrasadas = frotas.filter(f => M.atrasada(f, ref)).length;
-  const num = (valor, rotulo, classe = "") => el("div", { class: "num " + classe }, el("b", {}, String(valor)), el("span", {}, rotulo));
   return el("div", { class: "nums" },
-    num(todas.filter(m => !encerrada(m)).length, "Mobilizações em andamento"),
-    num(n("mobilizada"), "Frotas mobilizadas"),
-    num(n("mobilizando"), "Em mobilização"),
-    num(n("aguardando"), "Aguardando"),
-    num(atrasadas, "Atrasadas", atrasadas ? "alerta" : ""));
+    numero(todas.filter(m => !encerrada(m)).length, "Mobilizações em andamento"),
+    numero(n("mobilizada"), "Frotas mobilizadas"),
+    numero(n("mobilizando"), "Em mobilização"),
+    numero(n("aguardando"), "Aguardando"),
+    numero(atrasadas, "Atrasadas", atrasadas ? "alerta" : ""));
 }
 
 function periodo(de, ate) {
