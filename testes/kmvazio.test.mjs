@@ -26,7 +26,8 @@ test("da planilha à tabela: o título em cima sai, o cabeçalho é a primeira l
 
 test("criar, editar, nova linha com a data de hoje, excluir e desfazer", () => {
   D.apagarTudo();
-  const t = K.criar({ arquivo: "km.xlsx", aba: "Nov", colunas: K.COLUNAS_PADRAO, linhas: [["03/11/2026", "617", "Zé", "", "", "278,5", ""]] });
+  const t = K.criar({ arquivo: "km.xlsx", aba: "Nov", colunas: ["Data", "Frota", "Motorista", "Origem", "Destino", "KM vazio", "Observação"],
+    linhas: [["03/11/2026", "617", "Zé", "", "", "278,5", ""]] });
   assert.equal(K.tabela(), t);
   K.editar(t.linhas[0].id, 5, " 300 ");
   assert.equal(t.linhas[0].c[5], "300");
@@ -79,4 +80,39 @@ test("a tabela vai no backup e chega no outro aparelho", () => {
 
   assert.equal(K.sanear({ colunas: "x" }), null);
   assert.deepEqual(K.sanear({ colunas: ["A", ""], linhas: [{ c: ["1"] }, "lixo"] }).linhas.map(l => l.c), [["1", ""]]);
+});
+
+test("a coluna de KM soma mesmo vazia; origem e destino são achados pelo nome", () => {
+  D.apagarTudo();
+  const t = K.criar({ colunas: K.COLUNAS_PADRAO, linhas: [["01/12/2026", "332/763", "John Kennedy", "", "", "Fortaleza/CE", "Joao Camara/RN", "", ""]] });
+  const deNumero = K.colunasDeNumero(t);
+  assert.equal(K.colunaKm(t, deNumero), K.COLUNAS_PADRAO.indexOf("KM vazio"));
+  assert.deepEqual(K.colunasDaRota(t), { origem: 5, destino: 6 });
+  assert.deepEqual(K.colunasDaRota({ colunas: ["Data", "KM"] }), { origem: -1, destino: -1 });
+});
+
+test("colunas: acrescentar, renomear, excluir; a tabela feita aqui ganha Operação e Projeto", () => {
+  D.apagarTudo();
+  // uma tabela feita aqui antes de 01/12, sem Operação e Projeto
+  const antiga = { arquivo: "", colunas: ["Data", "Frota", "Motorista", "Origem", "Destino", "KM vazio", "Observação"],
+    linhas: [{ id: "a", c: ["30/11/2026", "332/763", "John Kennedy", "Fortaleza/CE", "Joao Camara/RN", "", ""] }] };
+  const t = K.completar(K.sanear(antiga));
+  assert.deepEqual(t.colunas, ["Data", "Frota", "Motorista", "Operação", "Projeto", "Origem", "Destino", "KM vazio", "Observação"]);
+  assert.deepEqual(t.linhas[0].c, ["30/11/2026", "332/763", "John Kennedy", "", "", "Fortaleza/CE", "Joao Camara/RN", "", ""]);
+  assert.deepEqual(K.completar(t).colunas, t.colunas, "não acrescenta duas vezes");
+  const importada = K.sanear({ arquivo: "km.xlsx", colunas: ["Data", "KM"], linhas: [] });
+  assert.deepEqual(K.completar(importada).colunas, ["Data", "KM"], "a planilha carregada fica como veio");
+
+  K.criar({ colunas: ["Data", "KM"], linhas: [["01/12/2026", "10"]] });
+  assert.equal(K.adicionarColuna("Placa", 0), 1, "depois de Data");
+  assert.deepEqual(K.tabela().colunas, ["Data", "Placa", "KM"]);
+  assert.deepEqual(K.tabela().linhas[0].c, ["01/12/2026", "", "10"]);
+  assert.equal(K.adicionarColuna("placa"), -1, "nome repetido");
+  assert.equal(K.adicionarColuna("Obs"), 3, "sem posição: no fim");
+  assert.ok(K.renomearColuna(1, "Placa do cavalo"));
+  assert.ok(!K.renomearColuna(1, "KM"), "não repete nome");
+  assert.ok(K.excluirColuna(1));
+  assert.deepEqual(K.tabela().colunas, ["Data", "KM", "Obs"]);
+  assert.deepEqual(K.tabela().linhas[0].c, ["01/12/2026", "10", ""]);
+  assert.deepEqual(K.sugestoesDaColuna(K.tabela(), 0), ["01/12/2026"]);
 });

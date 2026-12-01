@@ -62,7 +62,7 @@ export function carregar() {
   const lido = ler();
   troca(itens, Array.isArray(lido?.itens) ? lido.itens.filter(i => i && i.id && ehData(i.data)) : []);
   troca(banco.mobilizacoes, Array.isArray(lido?.mobilizacoes) ? lido.mobilizacoes.filter(M.legivel).map(M.atualizar) : []);
-  banco.kmvazio = K.sanear(lido?.kmvazio);
+  banco.kmvazio = K.completar(K.sanear(lido?.kmvazio));
   return itens;
 }
 

@@ -366,7 +366,13 @@ p.dica { font-size: 12.5px; color: var(--fraco); }
 .km-tabela .del { width: 30px; height: 30px; padding: 0; justify-content: center; border: 0; background: transparent; color: var(--muito-fraco); }
 .km-tabela .del .ico { width: 15px; height: 15px; }
 .km-tabela .del:hover { color: var(--vermelho-txt); background: var(--vermelho-f); }
-.tabela-km .dica { margin-top: 10px; }
+.tabela-km > .dica { margin-top: 10px; }
+.km-ferramentas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.km-ferramentas .dica { font-size: 12.5px; color: var(--fraco); }
+.col-nome { all: unset; cursor: pointer; display: block; overflow: hidden; text-overflow: ellipsis; border-radius: 4px; }
+.col-nome:hover { color: var(--marca); text-decoration: underline; }
+.col-nome:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.km-tabela input.calculando { background: var(--marca-clara); }
 
 /* ── Dados ──────────────────────────────────────────────────────────────── */
 .dados { display: grid; gap: 14px; max-width: 760px; }

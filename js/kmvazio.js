@@ -10,7 +10,7 @@ import { numeroDe, numeroBr } from "./excel.js";
 const LIMITE_LINHAS = 20000;
 const LIMITE_COLUNAS = 60;
 
-export const COLUNAS_PADRAO = ["Data", "Frota", "Motorista", "Origem", "Destino", "KM vazio", "Observação"];
+export const COLUNAS_PADRAO = ["Data", "Frota", "Motorista", "Operação", "Projeto", "Origem", "Destino", "KM vazio", "Observação"];
 
 export const tabela = () => banco.kmvazio || null;
 const agora = () => new Date().toISOString();
@@ -92,6 +92,58 @@ export function apagar() {
   gravar();
 }
 
+// ── colunas ──────────────────────────────────────────────────────────────────
+
+function inserirColuna(t, nome, pos) {
+  t.colunas.splice(pos, 0, nome);
+  for (const l of t.linhas) l.c.splice(pos, 0, "");
+}
+
+/** Uma coluna nova, vazia, depois da coluna `depois` (-1: no começo; sem
+ *  ela, no fim). Devolve a posição, ou -1 se o nome está vazio ou repetido. */
+export function adicionarColuna(nome, depois = null) {
+  const t = tabela();
+  const n = texto(nome, 60);
+  if (!n || t.colunas.length >= LIMITE_COLUNAS || t.colunas.some(c => semAcento(c) === semAcento(n))) return -1;
+  const pos = depois == null ? t.colunas.length : Math.max(0, Math.min(depois + 1, t.colunas.length));
+  inserirColuna(t, n, pos);
+  t.atualizadoEm = agora();
+  gravar();
+  return pos;
+}
+
+export function renomearColuna(i, nome) {
+  const t = tabela();
+  const n = texto(nome, 60);
+  if (!n || t.colunas.some((c, j) => j !== i && semAcento(c) === semAcento(n))) return false;
+  t.colunas[i] = n;
+  t.atualizadoEm = agora();
+  gravar();
+  return true;
+}
+
+export function excluirColuna(i) {
+  const t = tabela();
+  if (t.colunas.length <= 1) return false;
+  t.colunas.splice(i, 1);
+  for (const l of t.linhas) l.c.splice(i, 1);
+  t.atualizadoEm = agora();
+  gravar();
+  return true;
+}
+
+/** A tabela feita aqui (não a carregada de uma planilha) ganhou colunas
+ *  depois de criada: em 01/12/2026, Operação e Projeto, antes de Origem. */
+export function completar(t) {
+  if (!t || t.arquivo) return t;
+  for (const nome of ["Operação", "Projeto"]) {
+    if (t.colunas.some(c => semAcento(c).trim() === semAcento(nome))) continue;
+    const origem = t.colunas.findIndex(c => /^origem/.test(semAcento(c).trim()));
+    inserirColuna(t, nome, origem >= 0 ? origem : t.colunas.length);
+  }
+  return t;
+}
+
 // ── ler ──────────────────────────────────────────────────────────────────────
 
 export function casaBusca(l, termo) {
@@ -108,10 +160,12 @@ const NAO_SOMA = new Set(["frota", "placa", "data", "dia", "hora", "no", "n", "n
   "telefone", "cpf", "cnpj", "cep", "ano", "mes", "semana", "os", "nf", "nota"]);
 
 /** Para cada coluna, se ela se soma: a maior parte do que está preenchido é
- *  número, e o nome não é de frota, data, código… */
+ *  número, e o nome não é de frota, data, código… A de KM soma mesmo vazia. */
 export function colunasDeNumero(t) {
   return t.colunas.map((nome, i) => {
-    if (semAcento(nome).split(/[^a-z0-9]+/).some(p => NAO_SOMA.has(p))) return false;
+    const palavras = semAcento(nome).split(/[^a-z0-9]+/);
+    if (palavras.some(p => NAO_SOMA.has(p))) return false;
+    const deKm = palavras.includes("km") || palavras.some(p => p.startsWith("quilometr"));
     let cheias = 0, numeros = 0;
     for (const l of t.linhas) {
       const v = l.c[i];
@@ -119,8 +173,22 @@ export function colunasDeNumero(t) {
       cheias++;
       if (numeroDaCelula(v) != null) numeros++;
     }
-    return cheias > 0 && numeros / cheias >= 0.8;
+    return cheias > 0 ? numeros / cheias >= 0.8 : deKm;
   });
+}
+
+/** As colunas de origem e de destino (para calcular o KM), ou -1. */
+export function colunasDaRota(t) {
+  const achar = inicio => t.colunas.findIndex(c => semAcento(c).trim().startsWith(inicio));
+  return { origem: achar("origem"), destino: achar("destino") };
+}
+
+/** O que já foi escrito numa coluna, o mais usado primeiro — as sugestões
+ *  ao preencher. */
+export function sugestoesDaColuna(t, i) {
+  const conta = new Map();
+  for (const l of t.linhas) { const v = l.c[i]; if (v) conta.set(v, (conta.get(v) || 0) + 1); }
+  return [...conta].sort((a, b) => b[1] - a[1]).map(([v]) => v).slice(0, 40);
 }
 
 /** A coluna do KM: a de número com "km" no nome, de preferência "vazio". */

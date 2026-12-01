@@ -165,6 +165,17 @@ Em **Gestão → Controle de KM vazio**.
 - O **.xls** antigo (Excel 97-2003) não é lido: no Excel, *Salvar como →
   Pasta de Trabalho do Excel (.xlsx)*. O CSV pode ser o do Excel em português
   (ponto e vírgula, acentos do Windows).
+- **O KM se calcula sozinho**: com as colunas Origem, Destino e a de KM (a
+  tabela feita aqui tem as três), ao preencher a origem e o destino de uma
+  linha o KM vem pela estrada — o mesmo cálculo das mobilizações. O
+  **Calcular o KM que falta** faz de uma vez as linhas que têm origem e
+  destino e estão sem KM. O KM pode ser corrigido à mão.
+- **Colunas**: **+ Coluna** acrescenta uma (no fim, no começo ou depois de
+  outra); tocar no nome de uma coluna renomeia ou exclui. A tabela feita
+  aqui tem Data, Frota, Motorista, Operação, Projeto, Origem, Destino, KM
+  vazio e Observação (as feitas antes de 01/12/2026 ganharam Operação e
+  Projeto sozinhas). Ao preencher, cada coluna sugere o que já foi escrito
+  nela.
 - **Preencher**: toque na célula e escreva; **Enter** desce para a mesma coluna
   da linha de baixo e, na última, cria uma linha nova (a coluna de data já
   vem com o dia de hoje). **+ Nova linha** no alto ou embaixo da tabela. O
@@ -176,8 +187,7 @@ Em **Gestão → Controle de KM vazio**.
 - **Baixar Excel**: um .xlsx com as mesmas colunas, as datas como data, os
   números como número, o cabeçalho em negrito e preso no alto.
 - **Trocar planilha** troca a tabela inteira (pergunta antes). Sem planilha,
-  dá para **começar uma tabela em branco** (Data, Frota, Motorista, Origem,
-  Destino, KM vazio, Observação).
+  dá para **começar uma tabela em branco**.
 - A tabela fica no navegador como o resto, vai no backup e no **Enviar para
   outro aparelho**.
 
