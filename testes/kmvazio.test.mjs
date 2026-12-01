@@ -84,10 +84,13 @@ test("a tabela vai no backup e chega no outro aparelho", () => {
 
 test("a coluna de KM soma mesmo vazia; origem e destino são achados pelo nome", () => {
   D.apagarTudo();
-  const t = K.criar({ colunas: K.COLUNAS_PADRAO, linhas: [["01/12/2026", "332/763", "John Kennedy", "", "", "Fortaleza/CE", "Joao Camara/RN", "", ""]] });
+  const t = K.criar({ colunas: K.COLUNAS_PADRAO, linhas: [["01/12/2026", "332/763", "P4", "John Kennedy", "", "", "Fortaleza/CE", "Joao Camara/RN", "", "", "", ""]] });
   const deNumero = K.colunasDeNumero(t);
-  assert.equal(K.colunaKm(t, deNumero), K.COLUNAS_PADRAO.indexOf("KM vazio"));
-  assert.deepEqual(K.colunasDaRota(t), { origem: 5, destino: 6 });
+  assert.equal(K.colunaKm(t, deNumero), K.COLUNAS_PADRAO.indexOf("KM vazio"), "não a de R$/km nem a de valor");
+  assert.deepEqual(K.colunasDaRota(t), { origem: 6, destino: 7 });
+  assert.deepEqual(K.colunasDoValor(t), { tipo: 2, porKm: 9, valor: 10 });
+  assert.equal(deNumero[9], false, "R$/km não se soma");
+  assert.equal(deNumero[10], true, "o valor em R$ se soma");
   assert.deepEqual(K.colunasDaRota({ colunas: ["Data", "KM"] }), { origem: -1, destino: -1 });
 });
 
@@ -97,8 +100,8 @@ test("colunas: acrescentar, renomear, excluir; a tabela feita aqui ganha Operaç
   const antiga = { arquivo: "", colunas: ["Data", "Frota", "Motorista", "Origem", "Destino", "KM vazio", "Observação"],
     linhas: [{ id: "a", c: ["30/11/2026", "332/763", "John Kennedy", "Fortaleza/CE", "Joao Camara/RN", "", ""] }] };
   const t = K.completar(K.sanear(antiga));
-  assert.deepEqual(t.colunas, ["Data", "Frota", "Motorista", "Operação", "Projeto", "Origem", "Destino", "KM vazio", "Observação"]);
-  assert.deepEqual(t.linhas[0].c, ["30/11/2026", "332/763", "John Kennedy", "", "", "Fortaleza/CE", "Joao Camara/RN", "", ""]);
+  assert.deepEqual(t.colunas, K.COLUNAS_PADRAO, "Operação, Projeto, o tipo e os valores, cada um no seu lugar");
+  assert.deepEqual(t.linhas[0].c, ["30/11/2026", "332/763", "", "John Kennedy", "", "", "Fortaleza/CE", "Joao Camara/RN", "", "", "", ""]);
   assert.deepEqual(K.completar(t).colunas, t.colunas, "não acrescenta duas vezes");
   const importada = K.sanear({ arquivo: "km.xlsx", colunas: ["Data", "KM"], linhas: [] });
   assert.deepEqual(K.completar(importada).colunas, ["Data", "KM"], "a planilha carregada fica como veio");

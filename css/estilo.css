@@ -373,6 +373,29 @@ p.dica { font-size: 12.5px; color: var(--fraco); }
 .col-nome:hover { color: var(--marca); text-decoration: underline; }
 .col-nome:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
 .km-tabela input.calculando { background: var(--marca-clara); }
+.km-tabela tr.acabou-de-entrar td { background: var(--ambar-f); }
+.abas-km { flex: 0 0 auto; }
+.destaque-num { background: var(--marca-clara); }
+.destaque-num b { color: var(--marca); }
+
+/* a Calculadora de KM */
+.calc-titulo { font-size: 13px; color: var(--fraco); margin-bottom: 8px; }
+.calc-tabela { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 13px; }
+.calc-tabela th { font-size: 11.5px; font-weight: 700; color: var(--fraco); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--borda); white-space: nowrap; }
+.calc-tabela td { padding: 8px; border-bottom: 1px solid var(--linha); white-space: nowrap; }
+.calc-tabela .numero { text-align: right; font-variant-numeric: tabular-nums; }
+.calc-tabela td.forte { font-weight: 750; }
+.calc-tabela tbody tr { cursor: pointer; }
+.calc-tabela tbody tr:hover { background: var(--papel2); }
+.calc-tabela tbody tr:focus-visible { outline: 2px solid var(--marca); outline-offset: -2px; }
+.calc-tabela tr.escolhido, .calc-tabela tr.escolhido:hover { background: var(--marca-clara); box-shadow: inset 3px 0 0 var(--marca); }
+.calc-escolhido { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--papel2); }
+.calc-escolhido p { flex: 1 1 280px; font-size: 13.5px; }
+
+/* a Tabela de preços */
+.pct-linha { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; }
+.pct-linha input { width: 72px; height: 34px; text-align: right; }
+.precos-tabela td.calculado { padding: 0 7px; color: var(--fraco); text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ── Dados ──────────────────────────────────────────────────────────────── */
 .dados { display: grid; gap: 14px; max-width: 760px; }
@@ -500,6 +523,20 @@ dialog#caixa::backdrop { background: rgba(15, 20, 35, .45); }
   .dia-add.sempre { display: inline-flex; }
 
   .nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* as abas do KM vazio dividem a largura */
+  .abas-km { display: flex; flex-wrap: nowrap; width: 100%; }
+  .abas-km .seg { flex: 1 1 0; padding: 7px 4px; font-size: 12.5px; white-space: normal; line-height: 1.2; }
+
+  /* a calculadora: cada tipo vira um bloco, com o rótulo de cada valor */
+  .calc-tabela, .calc-tabela tbody { display: block; width: 100%; min-width: 0; }
+  .calc-tabela thead { display: none; }
+  .calc-tabela tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; padding: 10px 8px; border-bottom: 1px solid var(--linha); }
+  .calc-tabela td { padding: 0; border: 0; white-space: normal; }
+  .calc-tabela .calc-desc { color: var(--fraco); }
+  .calc-tabela td.numero { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 10px; }
+  .calc-tabela td.numero::before { content: attr(data-rotulo); color: var(--fraco); font-weight: 400; text-align: left; }
+  .calc-tabela .calc-porkm, .calc-tabela .calc-sem-diaria { display: none !important; }
   .nums .num:first-child { grid-column: 1 / -1; }
   .mob-cab { flex-wrap: wrap; }
 

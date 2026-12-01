@@ -11,6 +11,7 @@ import { hoje, ehData, ehHora, somaDias, difDias, diaDaSemana, brCurto, semAcent
 import { banco, ler, gravar as salvar, troca } from "./armazem.js";
 import * as M from "./mobilizacoes.js";
 import * as K from "./kmvazio.js";
+import * as P from "./precos.js";
 
 export { quandoMudar } from "./armazem.js";
 export { normalizaFrota };
@@ -63,6 +64,7 @@ export function carregar() {
   troca(itens, Array.isArray(lido?.itens) ? lido.itens.filter(i => i && i.id && ehData(i.data)) : []);
   troca(banco.mobilizacoes, Array.isArray(lido?.mobilizacoes) ? lido.mobilizacoes.filter(M.legivel).map(M.atualizar) : []);
   banco.kmvazio = K.completar(K.sanear(lido?.kmvazio));
+  banco.precos = P.sanear(lido?.precos);
   return itens;
 }
 
@@ -330,13 +332,14 @@ export function apagarTudo() {
   troca(itens, []);
   troca(banco.mobilizacoes, []);
   banco.kmvazio = null;
+  banco.precos = null;
   salvar();
 }
 
 // ── backup e planilha ────────────────────────────────────────────────────────
 
 export const backup = () => JSON.stringify({ app: "programacao-operacao", versao: 1, exportadoEm: agora(),
-  itens, mobilizacoes: banco.mobilizacoes, kmvazio: banco.kmvazio }, null, 2);
+  itens, mobilizacoes: banco.mobilizacoes, kmvazio: banco.kmvazio, precos: banco.precos }, null, 2);
 
 const STATUS = ["programada", "andamento", "concluida", "cancelada"];
 
@@ -403,8 +406,9 @@ export function restaurarBackup(textoArquivo, substituir = false) {
   }
   // a tabela de KM vazio: ver K.receber
   const kmVazio = lido?.kmvazio ? K.receber(lido.kmvazio, substituir) : "";
+  const precos = lido?.precos ? P.receber(lido.precos, substituir) : false;
   salvar();
-  return { novos, atualizados, ignorados, ...mob, kmVazio };
+  return { novos, atualizados, ignorados, ...mob, kmVazio, precos };
 }
 
 /** A lista em CSV para o Excel. */

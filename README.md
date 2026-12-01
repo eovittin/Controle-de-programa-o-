@@ -155,7 +155,30 @@ conferir). Tocar na frota abre para editar ou **remover da mobilização** (com
 
 ## Controle de KM vazio
 
-Em **Gestão → Controle de KM vazio**.
+Em **Gestão → Controle de KM vazio**, em três abas: **Controle** (a tabela),
+**Calculadora de KM** e **Tabela de preços**.
+
+**O valor do KM vazio em R$.** A tabela de preços (a de 01/12/2026, por tipo
+de conjunto: LE 12 e 10 eixos, P6, P5, P4, Rodotrem, P3, Bitrem, CS e
+P4+Dolly) tem o valor do KM carregado, a diária e a locação; o KM vazio é
+cobrado em **85% do valor do KM** (P4: 24,00 × 85% = 20,40 por km). No
+Controle, a coluna **Tipo de conjunto** (P4, P6, CS… — também vale o nome,
+"Prancha 4 Eixos") e o KM dão sozinhos **R$/km vazio** e **Valor KM vazio
+(R$)** = KM × R$/km vazio; o total em R$ fica no alto. Numa planilha
+carregada sem essas colunas, o botão **Calcular em R$** as acrescenta. O valor
+fica gravado na linha: mudar a tabela de preços não muda as linhas já
+calculadas — **Recalcular R$** refaz todas com os preços de agora. **Calcular o
+que falta** faz o KM e o valor das linhas que ainda não têm.
+
+**Calculadora de KM.** Origem e destino → o KM pela estrada (ou digitado) e,
+para cada tipo de conjunto, o frete carregado, o KM vazio, as diárias (dias
+parados depois das 24h de free time, se houver) e o total da ida carregada
+com a volta vazia. Tocar num tipo e **Lançar como KM vazio no Controle** põe a
+viagem numa linha nova da tabela.
+
+**Tabela de preços.** Edita-se no próprio site: os valores, a porcentagem do
+KM vazio, tipos novos (**+ Tipo**) e excluir. **Voltar à tabela original**
+desfaz tudo. Ela vai no backup e no link para outro aparelho.
 
 - **Carregar planilha** (.xlsx ou .csv): a planilha vira uma tabela aqui, com
   as mesmas colunas. O título solto em cima fica de fora — o cabeçalho é a
@@ -172,9 +195,9 @@ Em **Gestão → Controle de KM vazio**.
   destino e estão sem KM. O KM pode ser corrigido à mão.
 - **Colunas**: **+ Coluna** acrescenta uma (no fim, no começo ou depois de
   outra); tocar no nome de uma coluna renomeia ou exclui. A tabela feita
-  aqui tem Data, Frota, Motorista, Operação, Projeto, Origem, Destino, KM
-  vazio e Observação (as feitas antes de 01/12/2026 ganharam Operação e
-  Projeto sozinhas). Ao preencher, cada coluna sugere o que já foi escrito
+  aqui tem Data, Frota, Tipo de conjunto, Motorista, Operação, Projeto,
+  Origem, Destino, KM vazio, R$/km vazio, Valor KM vazio (R$) e Observação
+  (as feitas antes ganharam as colunas novas sozinhas). Ao preencher, cada coluna sugere o que já foi escrito
   nela.
 - **Preencher**: toque na célula e escreva; **Enter** desce para a mesma coluna
   da linha de baixo e, na última, cria uma linha nova (a coluna de data já
@@ -250,6 +273,7 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/rota.js` | a distância por estrada entre origem e destino (Nominatim e OSRM) |
 | `js/excel.js` | ler e gerar planilhas .xlsx e .csv |
 | `js/kmvazio.js` | a tabela do Controle de KM vazio: edição, totais, backup |
+| `js/precos.js` | a tabela de preços por tipo de conjunto e as contas da calculadora |
 | `js/tela-kmvazio.js` | a tela do Controle de KM vazio |
 | `js/tela-mobilizacoes.js` | a tela Mobilizações e as caixas de mobilização e de frota |
 | `js/caixas.js` | as caixas: nova/editar, ficha, concluir, cancelar, confirmar |

@@ -1,6 +1,6 @@
 // Onde tudo fica guardado: no navegador (localStorage), numa chave só, com as
-// programações, as mobilizações e a tabela de KM vazio juntas — assim um
-// backup leva tudo.
+// programações, as mobilizações, a tabela de KM vazio e a de preços juntas —
+// assim um backup leva tudo.
 //
 // As listas de `banco` nunca são trocadas por outras, só esvaziadas e
 // preenchidas de novo (`troca`): quem guardou a referência continua vendo a
@@ -8,7 +8,7 @@
 
 const CHAVE = "programacao-operacao:v1";
 
-export const banco = { itens: [], mobilizacoes: [], kmvazio: null };
+export const banco = { itens: [], mobilizacoes: [], kmvazio: null, precos: null };
 
 let aoMudar = () => {};
 export const quandoMudar = fn => { aoMudar = fn; };

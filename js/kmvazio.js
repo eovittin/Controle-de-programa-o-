@@ -10,7 +10,11 @@ import { numeroDe, numeroBr } from "./excel.js";
 const LIMITE_LINHAS = 20000;
 const LIMITE_COLUNAS = 60;
 
-export const COLUNAS_PADRAO = ["Data", "Frota", "Motorista", "Operação", "Projeto", "Origem", "Destino", "KM vazio", "Observação"];
+export const COLUNAS_PADRAO = ["Data", "Frota", "Tipo de conjunto", "Motorista", "Operação", "Projeto", "Origem", "Destino",
+  "KM vazio", "R$/km vazio", "Valor KM vazio (R$)", "Observação"];
+/** As colunas do valor em R$: o tipo do conjunto (na tabela de preços) e o
+ *  valor do KM vazio por KM e da linha. */
+export const COLUNAS_VALOR = { tipo: "Tipo de conjunto", porKm: "R$/km vazio", valor: "Valor KM vazio (R$)" };
 
 export const tabela = () => banco.kmvazio || null;
 const agora = () => new Date().toISOString();
@@ -133,7 +137,8 @@ export function excluirColuna(i) {
 }
 
 /** A tabela feita aqui (não a carregada de uma planilha) ganhou colunas
- *  depois de criada: em 01/12/2026, Operação e Projeto, antes de Origem. */
+ *  depois de criada: em 01/12/2026, Operação e Projeto, antes de Origem, e as
+ *  do valor em R$ (ver `colunasDeValor`). */
 export function completar(t) {
   if (!t || t.arquivo) return t;
   for (const nome of ["Operação", "Projeto"]) {
@@ -141,7 +146,46 @@ export function completar(t) {
     const origem = t.colunas.findIndex(c => /^origem/.test(semAcento(c).trim()));
     inserirColuna(t, nome, origem >= 0 ? origem : t.colunas.length);
   }
+  colunasDeValor(t);
   return t;
+}
+
+/** As posições das colunas do valor em R$ (-1 a que não tem). */
+export function colunasDoValor(t) {
+  const nomes = t.colunas.map(c => semAcento(c).trim());
+  return {
+    tipo: nomes.findIndex(n => n.startsWith("tipo")),
+    porKm: nomes.findIndex(n => n.includes("/km")),
+    valor: nomes.findIndex(n => n.includes("valor") && n.includes("vazio")),
+  };
+}
+
+/** Acrescenta as colunas do valor em R$ que faltam: o tipo do conjunto depois
+ *  de Frota (ou no começo), os valores depois da coluna de KM. Só com a
+ *  coluna de KM. Devolve se acrescentou alguma. */
+export function colunasDeValor(t) {
+  let km = colunaKm(t);
+  if (km < 0) return false;
+  const tem = colunasDoValor(t);
+  let mudou = false;
+  if (tem.tipo < 0) {
+    const frota = t.colunas.findIndex(c => /^frota/.test(semAcento(c).trim()));
+    inserirColuna(t, COLUNAS_VALOR.tipo, frota + 1);
+    if (frota + 1 <= km) km++;
+    mudou = true;
+  }
+  if (tem.porKm < 0) { inserirColuna(t, COLUNAS_VALOR.porKm, km + 1); mudou = true; }
+  if (colunasDoValor(t).valor < 0) { inserirColuna(t, COLUNAS_VALOR.valor, colunasDoValor(t).porKm + 1); mudou = true; }
+  return mudou;
+}
+
+/** Para o botão: acrescenta as colunas do valor na tabela em uso. */
+export function acrescentarColunasDeValor() {
+  const t = tabela();
+  if (!colunasDeValor(t)) return false;
+  t.atualizadoEm = agora();
+  gravar();
+  return true;
 }
 
 // ── ler ──────────────────────────────────────────────────────────────────────
@@ -164,7 +208,8 @@ const NAO_SOMA = new Set(["frota", "placa", "data", "dia", "hora", "no", "n", "n
 export function colunasDeNumero(t) {
   return t.colunas.map((nome, i) => {
     const palavras = semAcento(nome).split(/[^a-z0-9]+/);
-    if (palavras.some(p => NAO_SOMA.has(p))) return false;
+    // o valor por KM (R$/km) não se soma
+    if (palavras.some(p => NAO_SOMA.has(p)) || semAcento(nome).includes("/km")) return false;
     const deKm = palavras.includes("km") || palavras.some(p => p.startsWith("quilometr"));
     let cheias = 0, numeros = 0;
     for (const l of t.linhas) {
@@ -191,9 +236,11 @@ export function sugestoesDaColuna(t, i) {
   return [...conta].sort((a, b) => b[1] - a[1]).map(([v]) => v).slice(0, 40);
 }
 
-/** A coluna do KM: a de número com "km" no nome, de preferência "vazio". */
+/** A coluna do KM: a de número com "km" no nome (e não de valor em R$), de
+ *  preferência "vazio". */
 export function colunaKm(t, deNumero = colunasDeNumero(t)) {
-  const candidatas = t.colunas.map((nome, i) => [semAcento(nome), i]).filter(([n, i]) => deNumero[i] && /\bkm\b|quilometr/.test(n));
+  const candidatas = t.colunas.map((nome, i) => [semAcento(nome), i])
+    .filter(([n, i]) => deNumero[i] && /\bkm\b|quilometr/.test(n) && !/r\$|valor|preco|custo/.test(n));
   return (candidatas.find(([n]) => n.includes("vazio")) || candidatas[0] || [])[1] ?? -1;
 }
 

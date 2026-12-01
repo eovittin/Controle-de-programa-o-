@@ -21,6 +21,7 @@ export function resumoRestauracao(r) {
   const partes = [`programações: ${conta(r.novos, r.atualizados)}`];
   if (r.mobNovas || r.mobAtualizadas) partes.push(`mobilizações: ${conta(r.mobNovas, r.mobAtualizadas)}`);
   if (r.kmVazio === "nova" || r.kmVazio === "atualizada") partes.push(`controle de KM vazio: tabela ${r.kmVazio === "nova" ? "recebida" : "atualizada"}`);
+  if (r.precos) partes.push("tabela de preços atualizada");
   const ignoradas = r.ignorados + r.mobIgnoradas;
   return `Dados recebidos — ${partes.join("; ")}` + (ignoradas ? `; ${ignoradas} ignorada(s) por estarem incompletas` : "") + ".";
 }

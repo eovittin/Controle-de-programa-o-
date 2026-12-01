@@ -1,13 +1,23 @@
-// A tela Controle de KM vazio (em Gestão): carregar a planilha, preencher na
-// tabela, ver os totais e baixar de volta em Excel.
+// A tela Controle de KM vazio (em Gestão), em três abas:
+// - Controle: a planilha carregada (ou feita aqui) para preencher, com o KM
+//   pela estrada e o valor do KM vazio em R$ pelo tipo do conjunto;
+// - Calculadora de KM: origem e destino → o KM e o valor de cada tipo;
+// - Tabela de preços: o valor do KM, a porcentagem do KM vazio, a diária e a
+//   locação de cada tipo, para editar quando mudar.
 
-import { el, hoje, plural } from "./util.js";
+import { el, hoje, plural, semAcento } from "./util.js";
 import * as K from "./kmvazio.js";
+import * as P from "./precos.js";
 import { lerArquivo, gerarXlsx, ErroPlanilha } from "./excel.js";
 import { ui, redesenhar, redesenharCorpo } from "./estado.js";
 import { abrir, fechar, confirmar, pronto, campo, entrada, lista, mostrarErros } from "./caixas.js";
-import { icone, avisar, baixar } from "./ui.js";
-import { calcularKm, ErroRota } from "./rota.js";
+import { icone, avisar, baixar, segmentos } from "./ui.js";
+import { calcularKm, linkMapa, ErroRota } from "./rota.js";
+
+const ABAS = [["controle", "Controle"], ["calculadora", "Calculadora de KM"], ["precos", "Tabela de preços"]];
+const SEM_INTERNET = "Não deu para calcular o KM agora (sem internet?). Digite o KM ou tente de novo.";
+
+// ── carregar e baixar a planilha ─────────────────────────────────────────────
 
 // o campo de arquivo, um só para a tela inteira
 const arquivo = el("input", { type: "file", accept: ".xlsx,.xlsm,.csv,.txt,.xls", hidden: true, "aria-hidden": "true" });
@@ -35,6 +45,7 @@ function importar(nomeArquivo, aba) {
   K.criar({ arquivo: nomeArquivo, aba: aba.nome, colunas: aba.tabela.colunas, linhas: aba.tabela.linhas });
   ui.buscaKm = "";
   ui.kmLimite = 300;
+  ui.kmAba = "controle";
   redesenhar();
   avisar(`Planilha carregada: ${plural(aba.tabela.linhas.length, "linha", "linhas")}` +
     (aba.tabela.totais ? ` (a linha de total da planilha ficou de fora: o site soma sozinho)` : "") +
@@ -69,23 +80,33 @@ function adicionarLinha() {
   const l = K.novaLinha();
   ui.buscaKm = "";
   ui.kmLimite = Math.max(ui.kmLimite, t.linhas.length);
+  ui.kmAba = "controle";
   redesenhar();
-  const tr = document.querySelector(`.km-tabela tr[data-id="${l.id}"]`);
-  if (!tr) return;
-  tr.scrollIntoView({ block: "center" });
-  const vazia = [...tr.querySelectorAll("input")].find(i => !i.value) || tr.querySelector("input");
-  vazia?.focus();
+  const tr = mostrarLinha(l.id);
+  ([...(tr?.querySelectorAll("input") || [])].find(i => !i.value) || tr?.querySelector("input"))?.focus();
 }
+
+function mostrarLinha(id) {
+  const tr = document.querySelector(`.km-tabela tr[data-id="${id}"]`);
+  tr?.scrollIntoView({ block: "center" });
+  return tr;
+}
+
+// ── a tela ───────────────────────────────────────────────────────────────────
 
 export const kmvazio = {
   titulo: "Controle de KM vazio",
   get nova() {
+    if (ui.kmAba === "calculadora") return { rotulo: "Nova conta", acao: () => { ui.calc = {}; redesenharCorpo(); } };
+    if (ui.kmAba === "precos") return { rotulo: "Novo tipo", acao: () => { P.novoTipo(); redesenharCorpo(); } };
     return K.tabela() ? { rotulo: "Nova linha", acao: adicionarLinha } : { rotulo: "Carregar planilha", acao: carregar };
   },
   barra() {
     const t = K.tabela();
-    if (!t) return null;
+    const abas = segmentos(ABAS, ui.kmAba, v => { ui.kmAba = v; redesenhar(); }, { rotulo: "Aba", classe: "abas-km" });
+    if (ui.kmAba !== "controle" || !t) return el("div", { class: "barra" }, abas);
     return el("div", { class: "barra" },
+      abas,
       el("input", {
         type: "search", class: "busca", value: ui.buscaKm, "aria-label": "Buscar nas linhas",
         placeholder: "Buscar frota, motorista, data…",
@@ -96,6 +117,8 @@ export const kmvazio = {
       el("button", { type: "button", onclick: carregar }, "Trocar planilha"));
   },
   corpo() {
+    if (ui.kmAba === "calculadora") return calculadora();
+    if (ui.kmAba === "precos") return tabelaDePrecos();
     const t = K.tabela();
     if (!t) {
       return el("div", { class: "cartao boas-vindas" },
@@ -111,15 +134,26 @@ export const kmvazio = {
   },
 };
 
+/** R$ para as colunas de valor; o número simples para as outras. */
+const formatarColuna = (nome, n) => /r\$|valor/.test(semAcento(nome)) ? P.reais(n) : K.formatar(n);
+
+// ── a aba Controle ───────────────────────────────────────────────────────────
+
 function tabelaDaTela(t) {
   const deNumero = K.colunasDeNumero(t);
   const iKm = K.colunaKm(t, deNumero);
   // com Origem, Destino e a coluna de KM, o KM se calcula pela estrada (o
-  // mesmo cálculo das mobilizações)
+  // mesmo cálculo das mobilizações); com o tipo do conjunto, o valor em R$
   const { origem: iOrigem, destino: iDestino } = K.colunasDaRota(t);
   const pelaEstrada = iOrigem >= 0 && iDestino >= 0 && iKm >= 0;
+  const valorCol = K.colunasDoValor(t);
+  const emReais = iKm >= 0 && valorCol.tipo >= 0 && valorCol.porKm >= 0 && valorCol.valor >= 0;
   const temRota = l => (l.c[iOrigem] || "").trim() && (l.c[iDestino] || "").trim();
-  const faltando = pelaEstrada ? t.linhas.filter(l => temRota(l) && !(l.c[iKm] || "").trim()) : [];
+  const temTipo = l => (l.c[valorCol.tipo] || "").trim();
+  const semKm = l => !(l.c[iKm] || "").trim();
+  const faltando = t.linhas.filter(l => (pelaEstrada && temRota(l) && semKm(l)) ||
+    (emReais && temTipo(l) && !(l.c[valorCol.valor] || "").trim() && (!semKm(l) || (pelaEstrada && temRota(l)))));
+
   const visiveis = t.linhas.filter(l => K.casaBusca(l, ui.buscaKm));
   const mostrar = visiveis.slice(0, ui.kmLimite);
   const posicao = new Map(t.linhas.map((l, i) => [l.id, i + 1]));
@@ -128,23 +162,51 @@ function tabelaDaTela(t) {
   // os números do alto e o rodapé se refazem a cada célula mudada, sem
   // redesenhar a tabela (o cursor não sai do lugar)
   const kmNum = el("b", {});
+  const valorNum = el("b", {});
   const somas = t.colunas.map((_, i) => deNumero[i] ? el("td", { class: "soma" }) : el("td"));
   function atualizar() {
     const tot = K.totais(t, visiveis, deNumero);
     if (iKm >= 0) kmNum.textContent = K.formatar(tot[iKm]);
-    somas.forEach((td, i) => { if (deNumero[i]) td.textContent = K.formatar(tot[i]); });
+    if (emReais) valorNum.textContent = P.reais(tot[valorCol.valor]);
+    somas.forEach((td, i) => { if (deNumero[i]) td.textContent = formatarColuna(t.colunas[i], tot[i]); });
   }
 
   // largura de cada coluna pelo que cabe nela
   const largura = t.colunas.map((c, i) => Math.min(36, Math.max(6, c.length + 2,
     ...t.linhas.slice(0, 300).map(l => (l.c[i] || "").length + 1))));
 
-  // sugestões ao preencher: o que já foi escrito na coluna (não nas de
-  // número nem na de data)
+  // sugestões ao preencher: no tipo, os tipos da tabela de preços; nas outras
+  // de texto (não de número nem de data), o que já foi escrito nelas
   const comSugestao = t.colunas.map((c, i) => !deNumero[i] && !/^(data|dia)\b/.test(c.trim().toLowerCase()));
-  const listas = t.colunas.map((_, i) => comSugestao[i] ? lista(`km-sug-${i}`, K.sugestoesDaColuna(t, i)) : null);
+  const listas = t.colunas.map((_, i) => !comSugestao[i] ? null
+    : lista(`km-sug-${i}`, i === valorCol.tipo ? P.tabela().tipos.map(x => x.codigo) : K.sugestoesDaColuna(t, i)));
 
-  /** O KM da linha pela estrada; o campo mostra que está calculando. */
+  /** O valor em R$ da linha, pelo tipo e pelo KM. */
+  function preencherValor(l, tr, avisarTipo = true) {
+    if (!emReais || !temTipo(l)) return false;
+    const r = P.valorKmVazio(l.c[valorCol.tipo], K.numeroDaCelula(l.c[iKm]));
+    if (!r) {
+      if (avisarTipo && !P.acharTipo(l.c[valorCol.tipo])) {
+        avisar(`O tipo "${l.c[valorCol.tipo].trim()}" não está na tabela de preços. Use ${P.tabela().tipos.map(x => x.codigo).join(", ")} ` +
+          "— ou acrescente na aba Tabela de preços.", { tempo: 12000 });
+      }
+      return false;
+    }
+    const porKm = P.comoCelula(r.porKm), valor = P.comoCelula(r.valor);
+    K.editar(l.id, valorCol.porKm, porKm);
+    K.editar(l.id, valorCol.valor, valor);
+    if (tr) {
+      const campo = col => tr.querySelector(`input[data-col="${col}"]`);
+      campo(valorCol.porKm).value = porKm;
+      campo(valorCol.valor).value = valor;
+      campo(valorCol.valor).title = `${r.tipo.codigo}: ${K.formatar(K.numeroDaCelula(l.c[iKm]))} km × ${P.reais(r.porKm)} ` +
+        `(${P.tabela().percentualVazio}% de ${P.reais(r.tipo.valorKm)})`;
+    }
+    return true;
+  }
+
+  /** O KM da linha pela estrada (e o valor em seguida); o campo mostra que
+   *  está calculando. */
   async function calcularLinha(l, tr) {
     if (!temRota(l)) return;
     const campoKm = tr.querySelector(`input[data-col="${iKm}"]`);
@@ -155,9 +217,10 @@ function tabelaDaTela(t) {
       K.editar(l.id, iKm, String(r.km));
       campoKm.value = String(r.km);
       campoKm.title = `${r.origem} → ${r.destino}: ${r.km} km pela estrada`;
+      preencherValor(l, tr, false);
       atualizar();
     } catch (e) {
-      avisar(e instanceof ErroRota ? e.message : "Não deu para calcular o KM agora (sem internet?). Digite o KM ou tente de novo.", { tempo: 9000 });
+      avisar(e instanceof ErroRota ? e.message : SEM_INTERNET, { tempo: 9000 });
     } finally {
       campoKm.classList.remove("calculando");
       campoKm.placeholder = "";
@@ -173,6 +236,7 @@ function tabelaDaTela(t) {
         list: comSugestao[i] ? `km-sug-${i}` : null,
         onchange: e => {
           K.editar(l.id, i, e.target.value);
+          if (i === valorCol.tipo || i === iKm) preencherValor(l, tr);
           atualizar();
           if (pelaEstrada && (i === iOrigem || i === iDestino)) calcularLinha(l, tr);
         },
@@ -198,49 +262,72 @@ function tabelaDaTela(t) {
     return tr;
   }
 
+  /** O que falta, de uma vez: o KM pela estrada e o valor em R$. */
+  async function calcularFaltando(botao) {
+    botao.disabled = true;
+    let feitas = 0;
+    const problemas = [];
+    for (const [n, l] of faltando.entries()) {
+      botao.textContent = `Calculando ${n + 1} de ${faltando.length}…`;
+      try {
+        if (pelaEstrada && temRota(l) && semKm(l)) K.editar(l.id, iKm, String((await calcularKm(l.c[iOrigem], l.c[iDestino])).km));
+        if (emReais && temTipo(l) && !semKm(l) && !preencherValor(l, null, false)) {
+          problemas.push(`o tipo "${l.c[valorCol.tipo].trim()}" não está na tabela de preços`);
+          continue;
+        }
+        feitas++;
+      } catch (e) {
+        if (!(e instanceof ErroRota)) { avisar(SEM_INTERNET, { tempo: 9000 }); break; }
+        problemas.push(e.message);
+      }
+    }
+    redesenharCorpo();
+    if (feitas || problemas.length) {
+      avisar(`Calculado em ${plural(feitas, "linha", "linhas")}` +
+        (problemas.length ? `; em ${plural(problemas.length, "linha", "linhas")} não deu — ${problemas[0]}` : "") + ".", { tempo: 12000 });
+    }
+  }
+
+  /** Depois de mudar a tabela de preços: o valor de todas as linhas de novo. */
+  function recalcularTudo() {
+    const comValor = t.linhas.filter(l => temTipo(l) && !semKm(l));
+    confirmar("Recalcular os valores em R$?", `O valor do KM vazio de ${plural(comValor.length, "linha", "linhas")} será refeito ` +
+      "com a tabela de preços de agora. O que foi calculado com preço antigo muda.", "Recalcular", () => {
+      const feitas = comValor.filter(l => preencherValor(l, null, false)).length;
+      redesenharCorpo();
+      avisar(`Valores refeitos em ${plural(feitas, "linha", "linhas")}.`);
+    });
+  }
+
   const frotas = iFrota >= 0 ? new Set(visiveis.map(l => (l.c[iFrota] || "").trim().toUpperCase()).filter(Boolean)).size : 0;
   const nums = el("div", { class: "nums nums-km" },
     el("div", { class: "num" }, el("b", {}, String(visiveis.length)),
       el("span", {}, ui.buscaKm ? `linhas na busca (de ${t.linhas.length})` : visiveis.length === 1 ? "linha" : "linhas")),
     iKm >= 0 ? el("div", { class: "num" }, kmNum, el("span", {}, `${t.colunas[iKm]} (total)`)) : null,
+    emReais ? el("div", { class: "num destaque-num" }, valorNum, el("span", {}, `${t.colunas[valorCol.valor]} (total)`)) : null,
     iFrota >= 0 ? el("div", { class: "num" }, el("b", {}, String(frotas)), el("span", {}, frotas === 1 ? "frota" : "frotas")) : null);
   atualizar();
 
-  const botaoFaltando = faltando.length ? el("button", { type: "button", class: "mini forte",
-    onclick: e => calcularFaltando(faltando, e.currentTarget) }, `Calcular o KM que falta (${faltando.length})`) : null;
-
-  async function calcularFaltando(lista, botao) {
-    botao.disabled = true;
-    let feitas = 0;
-    const naoAchou = [];
-    for (const [n, l] of lista.entries()) {
-      botao.textContent = `Calculando ${n + 1} de ${lista.length}…`;
-      try {
-        K.editar(l.id, iKm, String((await calcularKm(l.c[iOrigem], l.c[iDestino])).km));
-        feitas++;
-      } catch (e) {
-        if (!(e instanceof ErroRota)) {
-          avisar("Não deu para calcular agora (sem internet?). Tente de novo depois.", { tempo: 9000 });
-          break;
-        }
-        naoAchou.push(e.message);
-      }
-    }
-    redesenharCorpo();
-    if (feitas || naoAchou.length) {
-      avisar(`KM calculado em ${plural(feitas, "linha", "linhas")}` +
-        (naoAchou.length ? `; em ${plural(naoAchou.length, "linha", "linhas")} não deu — ${naoAchou[0]}` : "") + ".", { tempo: 12000 });
-    }
-  }
+  const dicas = [
+    pelaEstrada ? `${t.colunas[iKm]} se calcula sozinho pela estrada, com Origem e Destino.` : "",
+    emReais ? `${t.colunas[valorCol.valor]} = KM × R$/km vazio do ${t.colunas[valorCol.tipo].toLowerCase()} (${P.tabela().percentualVazio}% do valor do KM).` : "",
+  ].filter(Boolean).join(" ");
 
   return el("div", { class: "km" },
     nums,
     el("section", { class: "cartao tabela-km" },
       listas,
       el("div", { class: "km-ferramentas" },
-        pelaEstrada ? el("span", { class: "dica" }, `${t.colunas[iKm]} se calcula sozinho pela estrada, com Origem e Destino preenchidos.`) : null,
+        dicas ? el("span", { class: "dica" }, dicas) : null,
         el("span", { class: "vao" }),
-        botaoFaltando,
+        faltando.length ? el("button", { type: "button", class: "mini forte", onclick: e => calcularFaltando(e.currentTarget) },
+          `Calcular o que falta (${faltando.length})`) : null,
+        emReais && t.linhas.some(l => temTipo(l) && !semKm(l)) ? el("button", { type: "button", class: "mini", onclick: recalcularTudo }, "Recalcular R$") : null,
+        iKm >= 0 && !emReais ? el("button", { type: "button", class: "mini forte", onclick: () => {
+          K.acrescentarColunasDeValor();
+          redesenhar();
+          avisar(`Colunas acrescentadas: ${Object.values(K.COLUNAS_VALOR).join(", ")}. Escreva o tipo do conjunto (P4, P6, CS…) em cada linha.`, { tempo: 10000 });
+        } }, "Calcular em R$") : null,
         el("button", { type: "button", class: "mini", onclick: novaColuna }, "+ Coluna")),
       el("div", { class: "rolagem" },
         el("table", { class: "km-tabela" },
@@ -308,4 +395,193 @@ function abrirColuna(i) {
     el("button", { type: "button", onclick: fechar }, "Cancelar"),
     el("button", { type: "button", class: "primario", onclick: salvar }, "Salvar"),
   ]);
+}
+
+// ── a aba Calculadora de KM ──────────────────────────────────────────────────
+
+function calculadora() {
+  const c = ui.calc;
+  const t = K.tabela();
+  // os lugares já escritos na tabela, como sugestão
+  const rota = t ? K.colunasDaRota(t) : { origem: -1, destino: -1 };
+  const lugares = t ? [...new Set([...(rota.origem >= 0 ? K.sugestoesDaColuna(t, rota.origem) : []),
+    ...(rota.destino >= 0 ? K.sugestoesDaColuna(t, rota.destino) : [])])] : [];
+
+  const origem = entrada("calc-origem", c.origem, { list: "calc-lugares", placeholder: "Ex.: Fortaleza, CE", autofocus: !c.origem });
+  const destino = entrada("calc-destino", c.destino, { list: "calc-lugares", placeholder: "Ex.: João Câmara, RN" });
+  const km = entrada("calc-km", c.km ?? "", { inputmode: "decimal", placeholder: "—", "aria-label": "KM" });
+  const dias = entrada("calc-dias", c.dias || "", { inputmode: "numeric", placeholder: "0" });
+  const estado = el("small", { class: "dica rota-estado" }, c.texto || "");
+  const mapa = el("a", { class: "rota-mapa", target: "_blank", rel: "noopener", hidden: true }, "Ver a rota no mapa");
+  const resultado = el("div", {});
+  const verMapa = () => {
+    const ok = origem.value.trim() && destino.value.trim();
+    mapa.hidden = !ok;
+    if (ok) mapa.href = linkMapa(origem.value.trim(), destino.value.trim());
+  };
+
+  let pedido = 0;
+  async function calcular() {
+    c.origem = origem.value.trim();
+    c.destino = destino.value.trim();
+    verMapa();
+    if (!c.origem || !c.destino) return;
+    const meu = ++pedido;
+    estado.classList.remove("erro-rota");
+    estado.textContent = "Calculando a distância pela estrada…";
+    try {
+      const r = await calcularKm(c.origem, c.destino);
+      if (meu !== pedido) return;
+      c.km = r.km;
+      km.value = String(r.km);
+      c.texto = `${r.origem} → ${r.destino}: ${r.km.toLocaleString("pt-BR")} km pela estrada.`;
+      estado.textContent = c.texto;
+      mostrarResultado();
+    } catch (e) {
+      if (meu !== pedido) return;
+      estado.classList.add("erro-rota");
+      estado.textContent = e instanceof ErroRota ? e.message : SEM_INTERNET;
+    }
+  }
+  origem.addEventListener("change", calcular);
+  destino.addEventListener("change", calcular);
+  km.addEventListener("input", () => {
+    c.km = K.numeroDaCelula(km.value);
+    c.texto = km.value.trim() ? "KM digitado à mão." : "";
+    estado.classList.remove("erro-rota");
+    estado.textContent = c.texto;
+    mostrarResultado();
+  });
+  dias.addEventListener("input", () => { c.dias = Math.max(0, Number(dias.value.replace(",", ".")) || 0); mostrarResultado(); });
+
+  function mostrarResultado() {
+    const distancia = typeof c.km === "number" ? c.km : null;
+    if (!distancia) {
+      resultado.replaceChildren(el("p", { class: "vazio" }, "Escreva a origem e o destino (ou o KM) para ver os valores."));
+      return;
+    }
+    const linhas = P.calcular(distancia, c.dias || 0);
+    const escolhido = linhas.find(r => r.tipo.codigo === c.tipo);
+    const rotulos = ["Tipo", "Descrição", "R$/km", "Frete carregado", `R$/km vazio (${P.tabela().percentualVazio}%)`,
+      "KM vazio", "Diárias", "Ida carregada + volta vazia"];
+    resultado.replaceChildren(
+      el("p", { class: "calc-titulo" }, `Para ${K.formatar(distancia)} km` + (c.dias ? ` e ${plural(c.dias, "diária", "diárias")}` : "") +
+        " — toque no tipo do conjunto para escolher:"),
+      el("div", { class: "rolagem" }, el("table", { class: "calc-tabela" },
+        el("thead", {}, el("tr", {}, rotulos.map((h, i) => el("th", { class: i >= 2 ? "numero" : "" }, h)))),
+        el("tbody", {}, linhas.map(r => el("tr", {
+          class: r.tipo.codigo === c.tipo ? "escolhido" : "", tabindex: "0", role: "button", "aria-pressed": String(r.tipo.codigo === c.tipo),
+          onclick: () => { c.tipo = r.tipo.codigo; mostrarResultado(); },
+          onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); c.tipo = r.tipo.codigo; mostrarResultado(); } } },
+          el("td", {}, el("b", {}, r.tipo.codigo)), el("td", { class: "calc-desc" }, r.tipo.descricao),
+          // o rótulo de cada número vai junto: no celular a linha vira um bloco
+          [[P.reais(r.tipo.valorKm), "calc-porkm"], [P.reais(r.carregado)], [P.reais(r.porKmVazio)], [P.reais(r.kmVazio), "forte"],
+            [r.tipo.diaria == null ? "—" : P.reais(r.diarias), c.dias ? "" : "calc-sem-diaria"], [P.reais(r.total)]]
+            .map(([v, classe = ""], i) => el("td", { class: `numero ${classe}`, dataset: { rotulo: rotulos[i + 2] } }, v))))))),
+      escolhido ? el("div", { class: "calc-escolhido" },
+        el("p", {}, el("b", {}, `${escolhido.tipo.codigo} — ${escolhido.tipo.descricao}: `),
+          `KM vazio ${K.formatar(distancia)} km × ${P.reais(escolhido.porKmVazio)} = `, el("b", {}, P.reais(escolhido.kmVazio)),
+          ` · carregado ${P.reais(escolhido.carregado)}`),
+        el("button", { type: "button", class: "primario", onclick: () => lancar(escolhido, distancia) }, "Lançar como KM vazio no Controle"))
+        : null);
+  }
+  mostrarResultado();
+  verMapa();
+
+  return el("div", { class: "km" },
+    el("section", { class: "cartao" },
+      lista("calc-lugares", lugares),
+      el("div", { class: "form" },
+        el("div", { class: "linha-2" },
+          campo("Origem", origem, { nome: "calc-origem" }),
+          campo("Destino", destino, { nome: "calc-destino" })),
+        el("div", { class: "linha-2" },
+          campo("KM (da origem ao destino)", el("div", {}, el("div", { class: "km-linha" }, km, el("span", { class: "km-un" }, "km"), mapa), estado),
+            { nome: "calc-km" }),
+          campo("Diárias (dias parados depois das 24h de free time)", dias, { nome: "calc-dias" })))),
+    el("section", { class: "cartao" }, resultado),
+    el("p", { class: "dica" }, `Os valores vêm da aba Tabela de preços. KM vazio = ${P.tabela().percentualVazio}% do valor do KM.`));
+}
+
+/** A conta escolhida vira uma linha do Controle (a tabela é criada, se não
+ *  tem; as colunas que faltam, acrescentadas). */
+function lancar(r, distancia) {
+  const c = ui.calc;
+  if (!K.tabela()) K.criar({ arquivo: "", aba: "KM vazio", colunas: K.COLUNAS_PADRAO, linhas: [] });
+  K.acrescentarColunasDeValor();
+  const t = K.tabela();
+  const l = K.novaLinha();
+  const rota = K.colunasDaRota(t), valor = K.colunasDoValor(t), iKm = K.colunaKm(t);
+  const por = (i, v) => { if (i >= 0) K.editar(l.id, i, v); };
+  por(rota.origem, c.origem || "");
+  por(rota.destino, c.destino || "");
+  por(iKm, String(distancia));
+  por(valor.tipo, r.tipo.codigo);
+  por(valor.porKm, P.comoCelula(r.porKmVazio));
+  por(valor.valor, P.comoCelula(r.kmVazio));
+  ui.kmAba = "controle";
+  ui.buscaKm = "";
+  ui.kmLimite = Math.max(ui.kmLimite, t.linhas.length);
+  redesenhar();
+  mostrarLinha(l.id)?.classList.add("acabou-de-entrar");
+  avisar(`Linha lançada no Controle: ${r.tipo.codigo}, ${K.formatar(distancia)} km, ${P.reais(r.kmVazio)}. Complete a frota e o motorista.`, { tempo: 9000 });
+}
+
+// ── a aba Tabela de preços ───────────────────────────────────────────────────
+
+function tabelaDePrecos() {
+  const p = P.tabela();
+  const dinheiro = n => n == null ? "" : P.comoCelula(n);
+  const pct = entrada("pct-vazio", String(p.percentualVazio).replace(".", ","), { inputmode: "decimal", "aria-label": "Porcentagem do KM vazio" });
+  pct.addEventListener("change", () => {
+    if (!P.editarPercentual(pct.value)) { avisar("Use um número de 0 a 100."); pct.value = String(P.tabela().percentualVazio); return; }
+    redesenharCorpo();
+    avisar(`KM vazio agora é ${P.tabela().percentualVazio}% do valor do KM.`);
+  });
+
+  const linhas = p.tipos.map((tipo, i) => {
+    const vazio = el("td", { class: "numero calculado" }, P.reais(P.porKmVazio(tipo)));
+    const celula = (campo, valor, numero = false) => el("td", {}, el("input", {
+      value: valor, class: numero ? "numero" : "", inputmode: numero ? "decimal" : null, "aria-label": campo,
+      onchange: e => {
+        if (!P.editarTipo(i, campo, e.target.value)) {
+          avisar(campo === "codigo" ? "O código não pode ficar vazio nem repetir outro." : "Use só o número, ex.: 24,00.");
+          const atual = P.tabela().tipos[i][campo];
+          e.target.value = numero ? dinheiro(atual) : atual;
+          return;
+        }
+        const atual = P.tabela().tipos[i];
+        if (numero) e.target.value = dinheiro(atual[campo]);
+        if (campo === "codigo") e.target.value = atual.codigo;
+        vazio.textContent = P.reais(P.porKmVazio(atual));
+      },
+    }));
+    return el("tr", {},
+      celula("codigo", tipo.codigo), celula("descricao", tipo.descricao),
+      celula("valorKm", dinheiro(tipo.valorKm), true), vazio,
+      celula("diaria", dinheiro(tipo.diaria), true), celula("locacao", dinheiro(tipo.locacao), true),
+      el("td", {}, el("button", { type: "button", class: "del", title: "Excluir o tipo", "aria-label": "Excluir o tipo", onclick: () => {
+        const guardado = P.excluirTipo(i);
+        redesenharCorpo();
+        avisar(`Tipo ${guardado.tipo.codigo} excluído.`, { acao: () => { P.devolverTipo(guardado); redesenharCorpo(); }, tempo: 8000 });
+      } }, icone("fechar"))));
+  });
+
+  return el("div", { class: "km" },
+    el("section", { class: "cartao" },
+      el("div", { class: "km-ferramentas" },
+        el("label", { class: "pct-linha", for: "f-pct-vazio" }, "KM vazio = ", pct, " % do valor do KM"),
+        el("span", { class: "vao" }),
+        P.editada() ? el("button", { type: "button", class: "mini", onclick: () => confirmar("Voltar à tabela original?",
+          "Os preços voltam aos da tabela de 01/12/2026 (a da imagem), e o que foi mudado aqui se perde.", "Voltar à original",
+          () => { P.voltarAoOriginal(); redesenharCorpo(); avisar("Tabela de preços de volta à original."); }) }, "Voltar à tabela original") : null,
+        el("button", { type: "button", class: "mini", onclick: () => { P.novoTipo(); redesenharCorpo(); } }, "+ Tipo")),
+      el("div", { class: "rolagem" }, el("table", { class: "km-tabela precos-tabela" },
+        el("colgroup", {}, ["13ch", "28ch", "13ch", "13ch", "13ch", "14ch", "36px"].map(w => el("col", { style: `width:${w}` }))),
+        el("thead", {}, el("tr", {}, ["Tipo", "Descrição", "Valor KM máximo", `KM vazio (${p.percentualVazio}%)`, "Valor diária", "Locação"]
+          .map((h, i) => el("th", { class: i >= 2 ? "numero" : "" }, h)), el("th"))),
+        el("tbody", {}, linhas))),
+      el("p", { class: "dica" }, "Premissa de cobrança: free time de 24h após a chegada no cliente; KM vazio cobrado " +
+        `${p.percentualVazio}% do valor do KM. Mudar um preço aqui não muda as linhas já calculadas no Controle — ` +
+        "lá, o Recalcular R$ refaz com a tabela de agora.")));
 }
