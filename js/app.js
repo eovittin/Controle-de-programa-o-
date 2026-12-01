@@ -7,11 +7,12 @@ import { ui, aoRedesenhar, redesenhar } from "./estado.js";
 import * as T from "./telas.js";
 import * as M from "./mobilizacoes.js";
 import { mobilizacoes } from "./tela-mobilizacoes.js";
+import { kmvazio } from "./tela-kmvazio.js";
 import { abrirFormulario, fechar } from "./caixas.js";
 import { receber } from "./transferir.js";
 import { avisar } from "./ui.js";
 
-const TELAS = { agenda: T.agenda, semana: T.semana, lista: T.lista, mobilizacoes, dados: T.dados };
+const TELAS = { agenda: T.agenda, semana: T.semana, lista: T.lista, mobilizacoes, kmvazio, dados: T.dados };
 const CHAVE_TEMA = "programacao-operacao:tema";
 
 /** O "+ Nova" do topo cria o que é da tela: na Mobilizações, uma

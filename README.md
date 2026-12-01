@@ -18,6 +18,7 @@ colorida no seu dia.
 | **Semana** | Segunda a domingo em colunas, cada dia na ordem da hora. O **+** de cada coluna programa naquele dia. Dá para imprimir. |
 | **Lista** | Tudo em lista, separado por dia, com filtro de período e de situação. **Excel** baixa o que está na tela em `.csv`. |
 | **Mobilizações** (Gestão) | Cada contrato, cliente ou obra para onde vão frotas, com as frotas dentro. Ver [Mobilizações](#mobilizações). |
+| **Controle de KM vazio** (Gestão) | A sua planilha do Excel vira uma tabela que se preenche aqui, com os totais na hora. Ver [Controle de KM vazio](#controle-de-km-vazio). |
 | **Dados e backup** | Baixar e restaurar o backup, exportar para o Excel e apagar tudo. |
 
 Em todas: a **busca** (frota, o que fazer, onde, responsável — sem precisar de
@@ -82,7 +83,8 @@ de uma vez (o jeito de antes, para a viagem que só se conclui no fim).
 ## Mobilizações
 
 Em **Gestão → Mobilizações**. Uma mobilização é um contrato, cliente ou obra
-para onde a operação manda frotas: tem **nome** (obrigatório), **local**, o
+para onde a operação manda frotas: tem **nome** (obrigatório), **tipo de
+mobilização** (texto livre, com os já usados como sugestão), **local**, o
 quadro **Projeto** (nome ou código do projeto, em texto livre, com os já
 digitados como sugestão; aparece no cartão, entra na busca e na planilha), o
 quadro **Deslocamento** (a viagem: **origem**, **destino** e **KM total**), o
@@ -151,6 +153,38 @@ conferir). Tocar na frota abre para editar ou **remover da mobilização** (com
 - Tudo o que muda fica no **histórico** da mobilização (em *Editar*):
   frota adicionada, troca de situação com a data, edição, remoção.
 
+## Controle de KM vazio
+
+Em **Gestão → Controle de KM vazio**.
+
+- **Carregar planilha** (.xlsx ou .csv): a planilha vira uma tabela aqui, com
+  as mesmas colunas. O título solto em cima fica de fora — o cabeçalho é a
+  primeira linha com duas ou mais células preenchidas —, e a **linha de total**
+  da planilha também (o site soma sozinho; senão o total entraria na soma). Se
+  o arquivo tem várias abas com dados, o site pergunta qual.
+- O **.xls** antigo (Excel 97-2003) não é lido: no Excel, *Salvar como →
+  Pasta de Trabalho do Excel (.xlsx)*. O CSV pode ser o do Excel em português
+  (ponto e vírgula, acentos do Windows).
+- **Preencher**: toque na célula e escreva; **Enter** desce para a mesma coluna
+  da linha de baixo e, na última, cria uma linha nova (a coluna de data já
+  vem com o dia de hoje). **+ Nova linha** no alto ou embaixo da tabela. O
+  **×** exclui a linha, com *Desfazer*. Tudo é salvo sozinho, a cada célula.
+- **Totais**: as colunas de número que se somam (não as de frota, data,
+  código…) têm o total no rodapé, e no alto ficam o total da coluna de **KM**
+  (a que tem "km" no nome, de preferência "vazio"), quantas linhas e quantas
+  frotas. A **busca** filtra as linhas, e os totais passam a ser os da busca.
+- **Baixar Excel**: um .xlsx com as mesmas colunas, as datas como data, os
+  números como número, o cabeçalho em negrito e preso no alto.
+- **Trocar planilha** troca a tabela inteira (pergunta antes). Sem planilha,
+  dá para **começar uma tabela em branco** (Data, Frota, Motorista, Origem,
+  Destino, KM vazio, Observação).
+- A tabela fica no navegador como o resto, vai no backup e no **Enviar para
+  outro aparelho**.
+
+A leitura e a escrita do Excel são do próprio site (`js/excel.js`), sem
+biblioteca de fora: um .xlsx é um ZIP com XML dentro, e o navegador já sabe
+descompactar.
+
 ## Onde ficam os dados
 
 Tudo fica **no navegador de quem usa** (`localStorage`). Ninguém mais vê, e
@@ -204,13 +238,17 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/telas.js` | Agenda, Semana, Lista e Dados |
 | `js/transferir.js` | passar os dados para outro aparelho por um link |
 | `js/rota.js` | a distância por estrada entre origem e destino (Nominatim e OSRM) |
+| `js/excel.js` | ler e gerar planilhas .xlsx e .csv |
+| `js/kmvazio.js` | a tabela do Controle de KM vazio: edição, totais, backup |
+| `js/tela-kmvazio.js` | a tela do Controle de KM vazio |
 | `js/tela-mobilizacoes.js` | a tela Mobilizações e as caixas de mobilização e de frota |
 | `js/caixas.js` | as caixas: nova/editar, ficha, concluir, cancelar, confirmar |
 | `js/comum.js` | o que as telas dividem: filtros e a linha de um item |
 | `js/estado.js` | o que a tela está mostrando (mês, dia, filtros) |
 | `js/ui.js`, `js/util.js` | ícones, avisos, datas |
 | `sw.js` | deixa o site abrir sem internet |
-| `testes/*.test.mjs` | os testes das contas (programações e mobilizações) |
+| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas e KM vazio) |
+| `testes/arquivos/` | uma planilha de exemplo para os testes |
 
 Mudou algum arquivo do site? Suba a `VERSAO` em `sw.js` (e, se criou arquivo
 novo, acrescente-o na lista), senão quem já abriu pode ver a versão antiga até

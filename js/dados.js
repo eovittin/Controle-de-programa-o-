@@ -10,6 +10,7 @@ import { hoje, ehData, ehHora, somaDias, difDias, diaDaSemana, brCurto, semAcent
   texto, normalizaFrota, dataPlanilha, csv } from "./util.js";
 import { banco, ler, gravar as salvar, troca } from "./armazem.js";
 import * as M from "./mobilizacoes.js";
+import * as K from "./kmvazio.js";
 
 export { quandoMudar } from "./armazem.js";
 export { normalizaFrota };
@@ -61,6 +62,7 @@ export function carregar() {
   const lido = ler();
   troca(itens, Array.isArray(lido?.itens) ? lido.itens.filter(i => i && i.id && ehData(i.data)) : []);
   troca(banco.mobilizacoes, Array.isArray(lido?.mobilizacoes) ? lido.mobilizacoes.filter(M.legivel).map(M.atualizar) : []);
+  banco.kmvazio = K.sanear(lido?.kmvazio);
   return itens;
 }
 
@@ -327,13 +329,14 @@ export function devolver({ it, pos }) {
 export function apagarTudo() {
   troca(itens, []);
   troca(banco.mobilizacoes, []);
+  banco.kmvazio = null;
   salvar();
 }
 
 // ── backup e planilha ────────────────────────────────────────────────────────
 
 export const backup = () => JSON.stringify({ app: "programacao-operacao", versao: 1, exportadoEm: agora(),
-  itens, mobilizacoes: banco.mobilizacoes }, null, 2);
+  itens, mobilizacoes: banco.mobilizacoes, kmvazio: banco.kmvazio }, null, 2);
 
 const STATUS = ["programada", "andamento", "concluida", "cancelada"];
 
@@ -398,8 +401,10 @@ export function restaurarBackup(textoArquivo, substituir = false) {
     if (substituir) { troca(banco.mobilizacoes, boas); mob.mobNovas = boas.length; }
     else [mob.mobNovas, mob.mobAtualizadas] = juntar(banco.mobilizacoes, boas);
   }
+  // a tabela de KM vazio: ver K.receber
+  const kmVazio = lido?.kmvazio ? K.receber(lido.kmvazio, substituir) : "";
   salvar();
-  return { novos, atualizados, ignorados, ...mob };
+  return { novos, atualizados, ignorados, ...mob, kmVazio };
 }
 
 /** A lista em CSV para o Excel. */

@@ -16,6 +16,8 @@ export const ui = {
   filtro: "todas",            // Lista
   filtroMob: "abertas",       // Mobilizações
   mesMob: "",                 // Mobilizações: "2026-11", ou "" para todos os meses
+  buscaKm: "",                // Controle de KM vazio
+  kmLimite: 300,              // Controle de KM vazio: quantas linhas aparecem
 };
 
 let tudo = () => {}, corpo = () => {};

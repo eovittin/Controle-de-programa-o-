@@ -1,0 +1,82 @@
+// O Controle de KM vazio, sem navegador: node --test testes/*.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as D from "../js/dados.js";
+import * as K from "../js/kmvazio.js";
+import { lerArquivo } from "../js/excel.js";
+import { brData, hoje } from "../js/util.js";
+
+test("da planilha à tabela: o título em cima sai, o cabeçalho é a primeira linha cheia", async () => {
+  const abas = await lerArquivo(new Uint8Array(readFileSync(new URL("./arquivos/km-vazio-exemplo.xlsx", import.meta.url))), "x.xlsx");
+  const t = K.daAba(abas[0].linhas);
+  assert.deepEqual(t.colunas, ["Data", "Frota", "Motorista", "Origem", "Destino", "KM Vazio", "Observação"]);
+  assert.equal(t.linhas.length, 3, "as três viagens; a linha do total fica de fora");
+  assert.equal(t.totais, 1);
+  assert.equal(K.daAba([["Data", "KM"], ["01/11", "10"], ["", "Totalizador X"], ["Soma", "10"], ["SUBTOTAL", "10"]]).linhas.length, 2,
+    "\"Totalizador\" não é linha de total");
+  assert.deepEqual(t.linhas[0], ["03/11/2026", "617", "José Ávila", "Mossoró/RN", "Natal/RN", "278,5", "retorno sem carga"]);
+  assert.equal(K.daAba([[], [""]]), null, "aba vazia");
+  // coluna sem nome: com dados vira "Coluna N", sem nada sai
+  const s = K.daAba([["A", "", "B", ""], ["1", "x", "2", ""]]);
+  assert.deepEqual(s.colunas, ["A", "Coluna 2", "B"]);
+  assert.deepEqual(s.linhas, [["1", "x", "2"]]);
+});
+
+test("criar, editar, nova linha com a data de hoje, excluir e desfazer", () => {
+  D.apagarTudo();
+  const t = K.criar({ arquivo: "km.xlsx", aba: "Nov", colunas: K.COLUNAS_PADRAO, linhas: [["03/11/2026", "617", "Zé", "", "", "278,5", ""]] });
+  assert.equal(K.tabela(), t);
+  K.editar(t.linhas[0].id, 5, " 300 ");
+  assert.equal(t.linhas[0].c[5], "300");
+  const nova = K.novaLinha();
+  assert.equal(nova.c[0], brData(hoje()), "a coluna Data já vem com hoje");
+  assert.equal(t.linhas.length, 2);
+  const guardada = K.excluirLinha(t.linhas[0].id);
+  assert.equal(t.linhas.length, 1);
+  K.devolverLinha(guardada);
+  assert.equal(t.linhas[0].c[1], "617");
+});
+
+test("totais: só as colunas de número que se somam, e a coluna do KM", () => {
+  D.apagarTudo();
+  const t = K.criar({ colunas: ["Data", "Frota", "KM Vazio", "KM rodado", "Motorista", "Diesel (L)"], linhas: [
+    ["03/11/2026", "617", "278,5", "500", "Zé", "80"],
+    ["04/11/2026", "620", "1.000", "", "Pedro", "120,5"],
+    ["05/11/2026", "433", "", "200 km", "Ana", "não sei"],
+  ] });
+  const deNumero = K.colunasDeNumero(t);
+  assert.deepEqual(deNumero, [false, false, true, true, false, false], "frota e data não somam; diesel tem texto demais");
+  assert.equal(K.colunaKm(t, deNumero), 2, "a do KM vazio, antes do KM rodado");
+  assert.deepEqual(K.totais(t, t.linhas, deNumero), [null, null, 1278.5, 700, null, null]);
+  assert.equal(K.formatar(1278.5), "1.278,5");
+  assert.ok(K.casaBusca(t.linhas[1], "pedro 620"));
+  assert.ok(!K.casaBusca(t.linhas[1], "ze"));
+});
+
+test("a tabela vai no backup e chega no outro aparelho", () => {
+  D.apagarTudo();
+  const t = K.criar({ arquivo: "km.xlsx", colunas: ["Data", "KM vazio"], linhas: [["03/11/2026", "10"]] });
+  const copia = D.backup();
+
+  D.apagarTudo();
+  assert.equal(K.tabela(), null);
+  assert.equal(D.restaurarBackup(copia).kmVazio, "nova");
+  assert.equal(K.tabela().linhas[0].c[1], "10");
+
+  // juntando: a mesma tabela mais nova atualiza; uma tabela diferente não passa por cima
+  const maisNova = JSON.parse(copia);
+  maisNova.kmvazio.atualizadoEm = "2099-01-01T00:00:00Z";
+  maisNova.kmvazio.linhas[0].c[1] = "20";
+  assert.equal(D.restaurarBackup(JSON.stringify(maisNova)).kmVazio, "atualizada");
+  assert.equal(K.tabela().linhas[0].c[1], "20");
+  const outra = JSON.parse(copia);
+  outra.kmvazio.id = "outra";
+  assert.equal(D.restaurarBackup(JSON.stringify(outra)).kmVazio, "mantida");
+  assert.equal(K.tabela().id, t.id);
+  assert.equal(D.restaurarBackup(JSON.stringify(outra), true).kmVazio, "nova", "substituindo, entra");
+
+  assert.equal(K.sanear({ colunas: "x" }), null);
+  assert.deepEqual(K.sanear({ colunas: ["A", ""], linhas: [{ c: ["1"] }, "lixo"] }).linhas.map(l => l.c), [["1", ""]]);
+});

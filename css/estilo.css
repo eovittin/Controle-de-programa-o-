@@ -345,6 +345,29 @@ p.dica { font-size: 12.5px; color: var(--fraco); }
 .boas-vindas { max-width: 560px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .boas-vindas h2 { font-size: 17px; }
 
+/* ── Controle de KM vazio ────────────────────────────────────────────────── */
+.km { display: flex; flex-direction: column; gap: 14px; }
+.nums-km { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.km-origem { font-size: 12.5px; color: var(--fraco); flex: 1 1 auto; overflow-wrap: anywhere; }
+.tabela-km { padding-bottom: 12px; }
+.rolagem { overflow-x: auto; margin: 0 -16px; padding: 0 16px; }
+.km-tabela { border-collapse: collapse; table-layout: fixed; width: max-content; min-width: 100%; font-size: 13px; }
+.km-tabela th { text-align: left; font-size: 11.5px; font-weight: 700; color: var(--fraco); padding: 6px 7px; border-bottom: 1px solid var(--borda);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.km-tabela th.numero { text-align: right; }
+.km-tabela td { padding: 1px 2px; border-bottom: 1px solid var(--linha); }
+.km-tabela input { width: 100%; height: 32px; padding: 0 5px; border: 1px solid transparent; border-radius: 6px; background: transparent; font-size: 13px; }
+.km-tabela input:hover { border-color: var(--linha); background: var(--papel2); }
+.km-tabela input:focus { border-color: var(--marca); background: var(--papel); box-shadow: 0 0 0 2px var(--marca-clara); }
+.km-tabela input.numero, .km-tabela .soma { text-align: right; font-variant-numeric: tabular-nums; }
+.km-tabela .n { color: var(--muito-fraco); font-size: 11.5px; text-align: right; padding-right: 8px; font-variant-numeric: tabular-nums; }
+.km-tabela tfoot td { font-weight: 750; padding: 9px 7px; border-bottom: 0; border-top: 2px solid var(--borda); }
+.km-tabela tfoot .n { color: var(--fraco); }
+.km-tabela .del { width: 30px; height: 30px; padding: 0; justify-content: center; border: 0; background: transparent; color: var(--muito-fraco); }
+.km-tabela .del .ico { width: 15px; height: 15px; }
+.km-tabela .del:hover { color: var(--vermelho-txt); background: var(--vermelho-f); }
+.tabela-km .dica { margin-top: 10px; }
+
 /* ── Dados ──────────────────────────────────────────────────────────────── */
 .dados { display: grid; gap: 14px; max-width: 760px; }
 .dados p + p { margin-top: 8px; }
@@ -432,8 +455,8 @@ dialog#caixa::backdrop { background: rgba(15, 20, 35, .45); }
 @media (max-width: 860px) {
   #menu { display: none; }
   #corpo { margin-left: 0; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
-  #topo { padding: 0 14px; height: 58px; }
-  #topo h1 { font-size: 19px; }
+  #topo { padding: 6px 14px; height: auto; min-height: 58px; }
+  #topo h1 { font-size: 19px; line-height: 1.2; }
   #tela { padding: 0 12px 24px; }
   #barra {
     display: flex; position: fixed; inset: auto 0 0 0; z-index: 40; background: var(--papel); border-top: 1px solid var(--linha);
@@ -444,6 +467,7 @@ dialog#caixa::backdrop { background: rgba(15, 20, 35, .45); }
     font-size: 11px; font-weight: 600; color: var(--fraco); text-decoration: none; border-radius: 10px;
   }
   #barra a .ico { width: 22px; height: 22px; }
+  #barra a { font-size: 10px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #barra a.ativo { color: var(--marca); background: var(--marca-clara); }
   #barra .conta { position: absolute; top: 0; left: calc(50% + 6px); margin: 0; }
   #avisos { bottom: calc(86px + env(safe-area-inset-bottom)); }

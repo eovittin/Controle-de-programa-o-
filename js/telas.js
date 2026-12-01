@@ -5,6 +5,7 @@ import { el, hoje, somaDias, difDias, inicioDaSemana, brCurto, brData, porExtens
   diasNoMes, SEMANA, plural } from "./util.js";
 import * as D from "./dados.js";
 import * as M from "./mobilizacoes.js";
+import * as K from "./kmvazio.js";
 import { ui, redesenhar } from "./estado.js";
 import { filtrados, barraFiltros, linhaItem, vazio, cartao } from "./comum.js";
 import { abrirFicha, abrirFormulario, confirmar } from "./caixas.js";
@@ -292,7 +293,8 @@ export const dados = {
     const n = D.todos().length;
     const nm = M.todas().length;
     const nf = M.todas().reduce((s, m) => s + m.frotas.length, 0);
-    const tem = n + nm > 0;
+    const nk = K.tabela()?.linhas.length || 0;
+    const tem = n + nm > 0 || !!K.tabela();
     const oQue = [n ? plural(n, "programação", "programações") : "", nm ? plural(nm, "mobilização", "mobilizações") : ""]
       .filter(Boolean).join(" e ");
     const OQue = oQue ? oQue[0].toUpperCase() + oQue.slice(1) : "";
@@ -326,7 +328,8 @@ export const dados = {
           ". Ninguém mais vê, e nada vai para a internet. Se você limpar os dados do navegador, a programação e as mobilizações vão junto — por isso baixe um backup de vez em quando."),
         el("p", {}, "Para levar para outro aparelho, use ", el("b", {}, "Enviar para outro aparelho"), ", logo abaixo."),
         el("p", { class: "dados-num" }, el("b", {}, String(n)), " ", n === 1 ? "programação" : "programações",
-          " · ", el("b", {}, String(nm)), " ", nm === 1 ? "mobilização" : "mobilizações", nf ? ` (${plural(nf, "frota", "frotas")})` : ""))),
+          " · ", el("b", {}, String(nm)), " ", nm === 1 ? "mobilização" : "mobilizações", nf ? ` (${plural(nf, "frota", "frotas")})` : "",
+          K.tabela() ? [" · ", el("b", {}, String(nk)), " ", nk === 1 ? "linha" : "linhas", " no controle de KM vazio"] : null))),
       cartao("Passar para outro aparelho", el("div", {},
         el("p", {}, "Gera um link com tudo o que está neste aparelho. Mande o link para você mesmo e abra no outro aparelho: lá, o site pergunta se quer juntar."),
         el("button", { type: "button", class: "primario", disabled: !tem, onclick: () => abrirEnviar() }, "Enviar para outro aparelho")),
@@ -344,7 +347,7 @@ export const dados = {
           [...D.todos()].sort((a, b) => a.data.localeCompare(b.data) || D.ordemDoDia(a, b))), n),
         csvBotao("Mobilizações para o Excel", "mobilizacoes-completo", () => M.planilha(M.todas()), nm)), { sub: "arquivo .csv" }),
       cartao("Apagar tudo", el("div", {},
-        el("p", {}, "Apaga todas as programações e mobilizações deste navegador. Não tem volta — baixe o backup antes."),
+        el("p", {}, "Apaga todas as programações, as mobilizações e o controle de KM vazio deste navegador. Não tem volta — baixe o backup antes."),
         el("button", { type: "button", class: "perigo", disabled: !tem, onclick: () => confirmar("Apagar tudo?",
           `${OQue}: tudo será apagado deste navegador. Não tem como desfazer.`, "Apagar tudo",
           () => { D.apagarTudo(); redesenhar(); avisar("Tudo apagado."); }, { perigo: true }) }, "Apagar tudo"))));
