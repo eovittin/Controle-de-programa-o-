@@ -20,6 +20,7 @@ colorida no seu dia.
 | **Mobilizações** (Gestão) | Cada contrato, cliente ou obra para onde vão frotas, com as frotas dentro. Ver [Mobilizações](#mobilizações). |
 | **Controle de KM vazio** (Gestão) | A sua planilha do Excel vira uma tabela que se preenche aqui, com os totais na hora. Ver [Controle de KM vazio](#controle-de-km-vazio). |
 | **Dados e backup** | Baixar e restaurar o backup, exportar para o Excel e apagar tudo. |
+| **Plano de mobilização** | O plano da engenharia, carreta por carreta, com o valor de cada uma (R$/km do conjunto × KM) e a **otimização de carga**: tirar carretas e ver a economia em R$. Ver [Plano de mobilização](#plano-de-mobilização). |
 
 Em todas: a **busca** (frota, o que fazer, onde, responsável — sem precisar de
 acento) e o filtro de **categoria**. O **+ Nova** fica no alto; a tecla **N**
@@ -224,6 +225,43 @@ A leitura e a escrita do Excel são do próprio site (`js/excel.js`), sem
 biblioteca de fora: um .xlsx é um ZIP com XML dentro, e o navegador já sabe
 descompactar.
 
+## Plano de mobilização
+
+O plano de mobilização que vem da engenharia (as carretas com os acessórios
+do guindaste) e a **otimização de carga**: diminuir a quantidade de
+carretas e transformar isso em valor.
+
+- **Novo plano**: o nome ou número do plano, o equipamento, o cliente, a
+  obra e a data. Depois, as **carretas**: o número, o **conjunto
+  transportador** (ex.: *Cavalo mecânico + carga seca 12m 3 eixos*), a
+  **origem** e o **destino**, a **carga** (um item por linha) e o **peso**.
+  A carreta nova já vem com o conjunto e a rota da anterior, e **Salvar e
+  adicionar outra** emenda uma na outra.
+- **O valor de cada carreta** = o **R$/km do conjunto** × o **KM da origem
+  ao destino** (só a ida carregada). Ex.: carga seca, R$ 12,00/km, numa rota
+  de 424 km = R$ 5.088,00. O R$/km vem da **Tabela de preços** (no Controle
+  de KM vazio): o tipo sai do conjunto escrito — carga seca → CS, prancha 4
+  eixos → P4, prancha 4 eixos + dolly → P4+DOLLY, prancha 3 eixos → P3… — ou
+  se escolhe na carreta.
+- **As rotas**: as carretas ficam separadas por rota (origem → destino; o
+  plano pode ter várias origens). O KM de cada rota sai **sozinho pela
+  estrada**, como nas Mobilizações, e pode ser digitado à mão.
+- **Otimização de carga**: em cada carreta, **Sai → junta na 05** tira a
+  carreta do plano e põe a carga dela na 05 (só aparecem as da mesma rota,
+  com o peso que já levam; a 05 passa a mostrar o peso somado). **Sai (carga
+  dividida)** tira sem dizer para onde. A carreta que sai vale zero no plano
+  otimizado: o valor dela é a **economia**. Em **Editar → Conjunto no plano
+  otimizado** dá para trocar o conjunto (ex.: uma prancha por uma carga
+  seca), e a diferença também conta como economia.
+- No alto: quantas carretas, o peso, o **valor do plano**, o **plano
+  otimizado** e a **economia** (em R$ e %). Embaixo, o resumo do que mudou,
+  carreta por carreta.
+- **Duplicar** copia o plano para testar outra otimização sem perder a de
+  agora. **Baixar Excel** dá um .xlsx com cada carreta, o valor original e o
+  otimizado lado a lado, e o total.
+- Os planos ficam no navegador como o resto, vão no backup e no **Enviar
+  para outro aparelho**. Um link que só traz um plano abre direto nele.
+
 ## Onde ficam os dados
 
 Tudo fica **no navegador de quem usa** (`localStorage`). Ninguém mais vê, e
@@ -238,10 +276,11 @@ nada vai para a internet. Por isso:
   baixe o backup de vez em quando;
 - em janela anônima o navegador não guarda (o site avisa).
 
-O backup é um arquivo `.json`, com as programações e as mobilizações.
+O backup é um arquivo `.json`, com tudo: as programações, as mobilizações, o
+controle de KM vazio, a tabela de preços e os planos de mobilização.
 *Restaurar (juntar)* acrescenta o que não existe e atualiza o que já existe;
 *Restaurar (substituir tudo)* troca tudo pelo que está no arquivo (um backup
-de antes das mobilizações não mexe nelas).
+de antes das mobilizações ou dos planos não mexe neles).
 
 Depois da primeira visita o site abre **sem internet** (`sw.js`), e no celular
 dá para instalá-lo na tela inicial ("Adicionar à tela de início").
@@ -270,7 +309,7 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 |---|---|
 | `index.html` | a página: menu, topo e a barra de baixo do celular |
 | `css/estilo.css` | o visual, claro e escuro, computador, celular e impressão |
-| `js/app.js` | o começo: escolhe a tela pelo endereço (`#/agenda`, `#/semana`, `#/lista`, `#/mobilizacoes`, `#/dados`), tema e atalhos |
+| `js/app.js` | o começo: escolhe a tela pelo endereço (`#/agenda`, `#/semana`, `#/lista`, `#/mobilizacoes`, `#/kmvazio`, `#/dados`, `#/planos`), tema e atalhos |
 | `js/armazem.js` | onde tudo fica guardado no navegador |
 | `js/dados.js` | as programações: situações, conferir o formulário, remarcar, concluir; e o backup e o CSV |
 | `js/mobilizacoes.js` | as mobilizações e as frotas delas: situações, conferir, histórico, backup e CSV |
@@ -282,12 +321,14 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/precos.js` | a tabela de preços por tipo de conjunto e as contas da calculadora |
 | `js/tela-kmvazio.js` | a tela do Controle de KM vazio |
 | `js/tela-mobilizacoes.js` | a tela Mobilizações e as caixas de mobilização e de frota |
+| `js/planos.js` | os planos de mobilização: carretas, rotas, o valor de cada carreta, a otimização, backup e planilha |
+| `js/tela-planos.js` | a tela Plano de mobilização e as caixas de plano e de carreta |
 | `js/caixas.js` | as caixas: nova/editar, ficha, concluir, cancelar, confirmar |
 | `js/comum.js` | o que as telas dividem: filtros e a linha de um item |
 | `js/estado.js` | o que a tela está mostrando (mês, dia, filtros) |
 | `js/ui.js`, `js/util.js` | ícones, avisos, datas |
 | `sw.js` | deixa o site abrir sem internet |
-| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas e KM vazio) |
+| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas, KM vazio, preços e planos de mobilização) |
 | `testes/arquivos/` | uma planilha de exemplo para os testes |
 
 Mudou algum arquivo do site? Suba a `VERSAO` em `sw.js` (e, se criou arquivo

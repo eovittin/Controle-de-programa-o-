@@ -12,6 +12,7 @@ import { banco, ler, gravar as salvar, troca } from "./armazem.js";
 import * as M from "./mobilizacoes.js";
 import * as K from "./kmvazio.js";
 import * as P from "./precos.js";
+import * as PL from "./planos.js";
 
 export { quandoMudar } from "./armazem.js";
 export { normalizaFrota };
@@ -65,6 +66,7 @@ export function carregar() {
   troca(banco.mobilizacoes, Array.isArray(lido?.mobilizacoes) ? lido.mobilizacoes.filter(M.legivel).map(M.atualizar) : []);
   banco.kmvazio = K.completar(K.sanear(lido?.kmvazio));
   banco.precos = P.sanear(lido?.precos);
+  troca(banco.planos, PL.sanear(lido?.planos).bons);
   return itens;
 }
 
@@ -333,13 +335,14 @@ export function apagarTudo() {
   troca(banco.mobilizacoes, []);
   banco.kmvazio = null;
   banco.precos = null;
+  troca(banco.planos, []);
   salvar();
 }
 
 // ── backup e planilha ────────────────────────────────────────────────────────
 
 export const backup = () => JSON.stringify({ app: "programacao-operacao", versao: 1, exportadoEm: agora(),
-  itens, mobilizacoes: banco.mobilizacoes, kmvazio: banco.kmvazio, precos: banco.precos }, null, 2);
+  itens, mobilizacoes: banco.mobilizacoes, kmvazio: banco.kmvazio, precos: banco.precos, planos: banco.planos }, null, 2);
 
 const STATUS = ["programada", "andamento", "concluida", "cancelada"];
 
@@ -407,8 +410,11 @@ export function restaurarBackup(textoArquivo, substituir = false) {
   // a tabela de KM vazio: ver K.receber
   const kmVazio = lido?.kmvazio ? K.receber(lido.kmvazio, substituir) : "";
   const precos = lido?.precos ? P.receber(lido.precos, substituir) : false;
+  // os planos de mobilização: backup antigo, sem eles, não mexe nos daqui
+  const pl = Array.isArray(lido?.planos) ? PL.receber(lido.planos, substituir) : { novos: 0, atualizados: 0, ignorados: 0 };
   salvar();
-  return { novos, atualizados, ignorados, ...mob, kmVazio, precos };
+  return { novos, atualizados, ignorados, ...mob, kmVazio, precos,
+    planosNovos: pl.novos, planosAtualizados: pl.atualizados, planosIgnorados: pl.ignorados };
 }
 
 /** A lista em CSV para o Excel. */

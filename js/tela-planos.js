@@ -1,0 +1,416 @@
+// A tela Plano de mobilização (em Gestão): o plano escolhido, com as carretas
+// separadas por rota (origem → destino, com o KM pela estrada), o valor de
+// cada carreta (R$/km do conjunto × KM) e a otimização de carga — tirar
+// carretas do plano juntando a carga em outra da mesma rota — com a
+// economia em R$.
+
+import { el, hoje, brData, plural } from "./util.js";
+import * as PL from "./planos.js";
+import * as P from "./precos.js";
+import { ui, redesenhar, redesenharCorpo } from "./estado.js";
+import { abrir, fechar, pronto, campo, entrada, lista, mostrarErros, confirmar } from "./caixas.js";
+import { avisar, baixar } from "./ui.js";
+import { gerarXlsx } from "./excel.js";
+import { calcularKm, linkMapa, ErroRota } from "./rota.js";
+
+const SEM_INTERNET = "Não deu para calcular o KM agora (sem internet?). Digite o KM ou tente de novo.";
+const n2 = PL.numeroDaCarreta;
+const { reais } = P;
+const pct = n => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+const kmTexto = n => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+const porKm = tipo => `${tipo.codigo} · ${reais(tipo.valorKm)}/km`;
+
+/** O plano na tela: o escolhido, ou o mexido por último. */
+function atual() {
+  return PL.achar(ui.plano) ||
+    [...PL.todos()].sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm))[0] || null;
+}
+
+export const planos = {
+  titulo: "Plano de mobilização",
+  nova: { rotulo: "Novo plano", acao: () => abrirPlano() },
+  barra() {
+    const todos = PL.todos();
+    if (todos.length < 2) return null;
+    const p = atual();
+    return el("div", { class: "barra" },
+      el("select", { class: "escolha-plano", "aria-label": "Plano", onchange: e => { ui.plano = e.target.value; redesenharCorpo(); } },
+        [...todos].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true })).map(x =>
+          el("option", { value: x.id, selected: x.id === p.id }, `${x.nome} (${plural(x.carretas.length, "carreta", "carretas")})`))));
+  },
+  corpo() {
+    const plano = atual();
+    if (!plano) return boasVindas();
+    ui.plano = plano.id;
+    calcularRotas(plano);
+    const k = PL.contas(plano);
+    const rs = PL.rotas(plano);
+    return el("div", { class: "planos" },
+      cabecalho(plano),
+      rs.length ? numeros(k) : null,
+      rs.length ? rs.map(r => cartaoRota(plano, r, k)) : el("section", { class: "cartao boas-vindas" },
+        el("p", {}, "Nenhuma carreta ainda. Adicione as carretas do plano: o conjunto transportador, a carga, a origem e o destino."),
+        el("button", { type: "button", class: "primario", onclick: () => abrirCarreta(plano) }, "+ Adicionar carreta")),
+      rs.length ? otimizacao(plano, k) : null);
+  },
+};
+
+function boasVindas() {
+  return el("div", { class: "cartao boas-vindas" },
+    el("h2", {}, "Nenhum plano de mobilização ainda"),
+    el("p", {}, "Cadastre o plano que veio da engenharia: cada carreta com o conjunto transportador, a carga, a origem e o destino. " +
+      "O site calcula o KM pela estrada e o valor de cada carreta: o R$/km do conjunto (da Tabela de preços) × o KM."),
+    el("p", {}, "Depois, na otimização de carga, tire carretas do plano juntando a carga delas em outras da mesma rota: " +
+      "o valor das que saem vira a economia."),
+    el("button", { type: "button", class: "primario", onclick: () => abrirPlano() }, "+ Novo plano"));
+}
+
+// ── o KM das rotas, calculado sozinho ────────────────────────────────────────
+
+/** O que está acontecendo com cada rota sem KM: { estado: "calculando" } ou
+ *  { erro }. Só nesta visita: recarregar a página tenta de novo. */
+const tentativas = new Map();
+
+function calcularRotas(plano) {
+  for (const r of PL.rotas(plano)) {
+    const chave = `${plano.id}\n${r.chave}`;
+    if (r.km || tentativas.has(chave)) continue;
+    tentativas.set(chave, { estado: "calculando" });
+    calcularKm(r.origem, r.destino).then(res => {
+      tentativas.delete(chave);
+      const p = PL.achar(plano.id);
+      if (p && !p.kms[r.chave]) PL.definirKm(p.id, r.chave, res.km, { auto: true, achado: `${res.origem} → ${res.destino}` });
+    }, e => {
+      tentativas.set(chave, { erro: e instanceof ErroRota ? e.message : SEM_INTERNET });
+    }).finally(() => { if (ui.vista === "planos") redesenharCorpo(); });
+  }
+}
+
+// ── o plano ──────────────────────────────────────────────────────────────────
+
+function cabecalho(plano) {
+  const sub = [plano.equipamento, plano.cliente, plano.obra, plano.data ? brData(plano.data) : ""].filter(Boolean).join(" · ");
+  return el("section", { class: "cartao plano-cab" },
+    el("header", { class: "mob-cab" },
+      el("div", { class: "mob-tit" }, el("h2", {}, plano.nome), sub ? el("p", { class: "mob-sub" }, sub) : null),
+      el("div", { class: "botoes" },
+        el("button", { type: "button", class: "mini", onclick: () => abrirPlano(plano) }, "Editar plano"),
+        el("button", { type: "button", class: "mini", title: "Uma cópia, para testar outra otimização sem perder esta",
+          onclick: () => duplicar(plano) }, "Duplicar"),
+        el("button", { type: "button", class: "mini", disabled: !plano.carretas.length, onclick: () => baixarExcel(plano) }, "Baixar Excel"),
+        el("button", { type: "button", class: "mini forte", onclick: () => abrirCarreta(plano) }, "+ Carreta"))),
+    plano.obs ? el("p", { class: "mob-obs quebra" }, plano.obs) : null);
+}
+
+const numero = (valor, rotulo, classe = "") => el("div", { class: "num " + classe }, el("b", {}, String(valor)), el("span", {}, rotulo));
+
+function numeros(k) {
+  const t = k.total;
+  return el("div", { class: "planos-topo" },
+    el("div", { class: "nums nums-plano" },
+      numero(t.n, `${t.n === 1 ? "Carreta" : "Carretas"} no plano`),
+      numero(`${PL.peso(t.peso)} t`, "Peso da carga"),
+      numero(reais(t.valor), "Valor do plano (R$/km × KM)"),
+      numero(reais(t.valorOtim), `Plano otimizado (${plural(t.ficam, "carreta", "carretas")})`),
+      numero(reais(t.economia), t.saem || t.trocas
+        ? `Economia (${[t.saem ? `${t.saem} a menos` : "", t.trocas ? plural(t.trocas, "troca", "trocas") : ""].filter(Boolean).join(", ")}, ${pct(t.pct)})`
+        : "Economia", t.economia > 0 ? "bom" : "")),
+    t.semValor ? el("p", { class: "aviso-atraso" }, `${plural(t.semValor, "carreta ainda sem valor", "carretas ainda sem valor")}: ` +
+      "falta o KM da rota ou o tipo do conjunto na Tabela de preços. As somas ficam sem elas.") : null);
+}
+
+// ── cada rota ────────────────────────────────────────────────────────────────
+
+function cartaoRota(plano, r, k) {
+  const s = k.porRota.get(r.chave);
+  const chave = `${plano.id}\n${r.chave}`;
+  const t = tentativas.get(chave);
+  const kmCampo = el("input", {
+    class: "km-rota", value: r.km ? kmTexto(r.km.km) : "", inputmode: "decimal", placeholder: t?.estado ? "…" : "—",
+    "aria-label": `KM de ${r.origem} até ${r.destino}`,
+    onchange: e => {
+      const v = PL.lerNumero(e.target.value);
+      if (Number.isNaN(v)) { avisar("Use só o número do KM, ex.: 312."); e.target.value = r.km ? kmTexto(r.km.km) : ""; return; }
+      if (v == null) tentativas.delete(chave);   // apagou: calcula de novo pela estrada
+      PL.definirKm(plano.id, r.chave, v);
+      redesenharCorpo();
+    },
+  });
+  const deNovo = el("button", { type: "button", class: "link-acao", onclick: () => {
+    tentativas.delete(chave);
+    PL.definirKm(plano.id, r.chave, null);
+    redesenharCorpo();
+  } }, t?.erro && !r.km ? "Tentar de novo" : "Calcular pela estrada");
+  const estado = r.km
+    ? (r.km.auto ? [`pela estrada${r.km.achado ? ` (${r.km.achado})` : ""}`] : ["digitado à mão · ", deNovo])
+    : t?.erro ? [t.erro, " ", deNovo]
+    : ["Calculando a distância pela estrada…"];
+  const resumo = [plural(s.n, "carreta", "carretas"), s.saem ? `${s.ficam} no otimizado` : "",
+    s.peso ? `${PL.peso(s.peso)} t` : "", s.valor ? reais(s.valor) : "",
+    s.economia ? `economia ${reais(s.economia)}` : ""].filter(Boolean).join(" · ");
+  const ultima = r.carretas.at(-1);
+
+  return el("section", { class: "cartao rota-plano", dataset: { rota: r.chave } },
+    el("header", { class: "rota-cab" },
+      el("div", { class: "rota-tit" },
+        el("h2", { "aria-label": `${r.origem} até ${r.destino}` }, r.origem, el("span", { class: "seta" }, " → "), r.destino),
+        el("p", { class: "mob-sub" }, resumo)),
+      el("div", { class: "rota-km" },
+        el("div", { class: "km-linha" }, kmCampo, el("span", { class: "km-un" }, "km"),
+          el("a", { class: "rota-mapa", href: linkMapa(r.origem, r.destino), target: "_blank", rel: "noopener" }, "Ver no mapa")),
+        el("small", { class: "dica rota-estado" + (t?.erro && !r.km ? " erro-rota" : "") }, estado))),
+    el("div", { class: "rolagem" }, el("table", { class: "plano-tabela" },
+      el("thead", {}, el("tr", {}, ["Nº", "Conjunto transportador", "Carga", "Peso (t)", "Valor", "Otimização de carga", ""]
+        .map((h, i) => el("th", { class: i === 3 || i === 4 ? "numero" : "" }, h)))),
+      el("tbody", {}, r.carretas.map(c => linhaCarreta(plano, c, k))))),
+    el("div", { class: "rota-pe" },
+      el("button", { type: "button", class: "mini", onclick: () => abrirCarreta(plano, null,
+        { origem: r.origem, destino: r.destino, conjunto: ultima?.conjunto || "" }) }, "+ Carreta nesta rota")));
+}
+
+function linhaCarreta(plano, c, k) {
+  const l = k.linhas.get(c.id);
+  const tipo = l.tipo ? el("span", { class: "tipo-chip" }, porKm(l.tipo))
+    : el("span", { class: "tipo-chip falta" }, c.tipo ? `${c.tipo}: fora da Tabela de preços` : "tipo sem preço: escolha em Editar");
+  const pesoCel = [c.peso != null ? PL.peso(c.peso) : "—",
+    l.recebe.length ? el("small", { class: "recebe" }, `+ carga da ${l.recebe.map(x => n2(x.numero)).join(", ")} = ${PL.peso(l.pesoFinal ?? 0)} t`) : null];
+  const valorCel = l.valor == null ? ["—", el("small", {}, l.km == null ? "falta o KM" : "falta o tipo")]
+    : c.sai ? [el("s", {}, reais(l.valor)), el("small", { class: "economia" }, "economia")]
+    : l.trocou ? [el("s", {}, reais(l.valor)), el("small", { class: "troca" }, `${l.tipoOt ? porKm(l.tipoOt) : "?"} = ${reais(l.valorOtim)}`)]
+    : [reais(l.valor), el("small", {}, `${kmTexto(l.km)} km × ${reais(l.tipo.valorKm)}`)];
+  return el("tr", { class: c.sai ? "sai" : l.recebe.length ? "recebe" : "", dataset: { id: c.id } },
+    el("td", { class: "n" }, n2(c.numero)),
+    el("td", { class: "conjunto" }, el("span", { class: "conj-txt" }, c.conjunto || "—"), tipo),
+    el("td", { class: "carga" }, c.carga ? el("span", { class: "carga-txt", title: c.carga }, c.carga) : el("span", { class: "vazio" }, "—")),
+    el("td", { class: "numero", dataset: { rotulo: "Peso (t)" } }, el("div", {}, pesoCel)),
+    el("td", { class: "numero", dataset: { rotulo: "Valor" } }, el("div", {}, valorCel)),
+    el("td", { class: "otim" }, seletorOtim(plano, c, k)),
+    el("td", { class: "acoes" }, el("button", { type: "button", class: "mini", onclick: () => abrirCarreta(plano, c) }, "Editar")));
+}
+
+/** As escolhas da otimização: ficar, sair, ou sair mandando a carga para
+ *  outra carreta da mesma rota (as que ficam, com o peso que já têm). */
+function opcoesOtim(plano, c, k) {
+  const outras = plano.carretas.filter(x => (!x.sai || x.id === c.vaiPara) && PL.podeIrPara(plano, c, x));
+  return [["", "Fica no plano"], ["sai", "Sai (carga dividida)"],
+    ...outras.map(x => {
+      const p = k?.linhas.get(x.id)?.pesoFinal ?? x.peso;
+      return [`sai:${x.id}`, `Sai → junta na ${n2(x.numero)}` + (x.sai ? " (que também sai)" : p != null ? ` (${PL.peso(p)} t)` : "")];
+    })];
+}
+
+function seletorOtim(plano, c, k) {
+  const valor = c.sai ? (c.vaiPara ? `sai:${c.vaiPara}` : "sai") : "";
+  return el("select", { "aria-label": `Otimização da carreta ${n2(c.numero)}`, onchange: e => {
+    const [sai, vaiPara = ""] = e.target.value ? e.target.value.split(":") : [""];
+    PL.otimizar(plano.id, c.id, { sai: !!sai, vaiPara });
+    const l = PL.contas(plano).linhas.get(c.id);
+    redesenharCorpo();
+    avisar(sai ? `Carreta ${n2(c.numero)} fora do plano otimizado` + (l.economia ? `: economia de ${reais(l.economia)}.` : ".")
+      : `Carreta ${n2(c.numero)} de volta ao plano.`);
+  } }, opcoesOtim(plano, c, k).map(([v, n]) => el("option", { value: v, selected: v === valor }, n)));
+}
+
+// ── o resumo da otimização ───────────────────────────────────────────────────
+
+function otimizacao(plano, k) {
+  const t = k.total;
+  const mudadas = [...k.linhas.values()].filter(l => l.c.sai || l.trocou).sort((a, b) => a.c.numero - b.c.numero);
+  const cab = el("div", { class: "cartao-cab" }, el("h2", {}, "Otimização de carga"),
+    el("span", { class: "cartao-sub" }, `${plural(t.n, "carreta", "carretas")} → ${t.ficam}`));
+  if (!mudadas.length) {
+    return el("section", { class: "cartao otimizacao" }, cab,
+      el("p", {}, "Nenhuma carreta saiu do plano ainda."),
+      el("p", { class: "dica" }, "Na coluna Otimização de carga, escolha para qual carreta vai a carga da que sai (aparecem só as da mesma rota, " +
+        "com o peso que já levam). O valor da carreta que sai vira economia. Para trocar o conjunto de uma carreta " +
+        "(ex.: uma prancha por uma carga seca), use Editar → Conjunto no plano otimizado."));
+  }
+  const linhas = mudadas.map(l => {
+    const c = l.c;
+    const alvo = c.sai ? PL.destinoFinal(plano, c) : null;
+    const oQue = c.sai
+      ? (alvo ? `Sai: a carga vai para a ${n2(alvo.numero)}, que fica com ${PL.peso(k.linhas.get(alvo.id).pesoFinal ?? 0)} t`
+        : "Sai: a carga é dividida em outras carretas")
+      : `Troca ${l.tipo?.codigo || "?"} por ${l.tipoOt?.codigo || "?"}`;
+    return el("tr", {},
+      el("td", { class: "conjunto" }, el("b", {}, n2(c.numero)), " · ", c.conjunto),
+      el("td", { class: "rota" }, `${c.origem} → ${c.destino}`),
+      el("td", { class: "mudou" }, oQue),
+      el("td", { class: "numero", dataset: { rotulo: "Economia" } }, el("div", {}, l.economia == null ? "—" : reais(l.economia))));
+  });
+  return el("section", { class: "cartao otimizacao" }, cab,
+    el("p", { class: "otim-frase" }, `De ${plural(t.n, "carreta", "carretas")} para ${t.ficam}` +
+      (t.saem ? ` (${t.saem} a menos)` : "") + ": o plano sai de ", el("b", {}, reais(t.valor)), " para ", el("b", {}, reais(t.valorOtim)),
+      " — economia de ", el("b", { class: "economia" }, reais(t.economia)), ` (${pct(t.pct)}).`),
+    el("div", { class: "rolagem" }, el("table", { class: "plano-tabela resumo-otim" },
+      el("thead", {}, el("tr", {}, ["Carreta", "Rota", "O que mudou", "Economia"].map((h, i) => el("th", { class: i === 3 ? "numero" : "" }, h)))),
+      el("tbody", {}, linhas),
+      el("tfoot", {}, el("tr", {}, el("td", { colspan: "3" }, "Total"),
+        el("td", { class: "numero", dataset: { rotulo: "Total" } }, el("div", {}, reais(t.economia))))))),
+    el("p", { class: "dica" }, "O valor de cada carreta é o R$/km do conjunto × o KM da rota (só a ida carregada). " +
+      "Os preços vêm da Tabela de preços, no Controle de KM vazio."));
+}
+
+// ── as caixas ────────────────────────────────────────────────────────────────
+
+function abrirPlano(plano = null) {
+  const b = plano || {};
+  const nome = entrada("pl-nome", b.nome, { placeholder: "Ex.: MK-MAT-ALP-ACC-334-006-12-26", autofocus: true, maxlength: 120 });
+  const equipamento = entrada("pl-equip", b.equipamento, { placeholder: "Ex.: LR 1400 frota 334", maxlength: 120 });
+  const cliente = entrada("pl-cliente", b.cliente, { maxlength: 120 });
+  const obra = entrada("pl-obra", b.obra, { placeholder: "Ex.: manutenção de parque eólico", maxlength: 160 });
+  const data = entrada("pl-data", b.data, { type: "date" });
+  const obs = el("textarea", { id: "f-pl-obs", rows: 2, value: b.obs || "" });
+  const form = el("form", { class: "form", novalidate: true, onsubmit: e => { e.preventDefault(); salvar(); } },
+    campo("Plano (nome ou número)", nome, { nome: "nome" }),
+    el("div", { class: "linha-2" }, campo("Equipamento", equipamento, { nome: "equipamento" }), campo("Cliente", cliente, { nome: "cliente" })),
+    el("div", { class: "linha-2" }, campo("Obra", obra, { nome: "obra" }), campo("Data", data, { nome: "data" })),
+    campo("Observação", obs, { nome: "obs" }),
+    el("button", { type: "submit", hidden: true }));
+  function salvar() {
+    const dados = { nome: nome.value, equipamento: equipamento.value, cliente: cliente.value, obra: obra.value, data: data.value, obs: obs.value };
+    if (!mostrarErros(form, PL.conferirPlano(dados).erros)) return;
+    if (plano) { PL.editarPlano(plano.id, dados); pronto("Plano salvo."); return; }
+    const novo = PL.criarPlano(dados);
+    ui.plano = novo.id;
+    redesenhar();
+    abrirCarreta(novo);
+    avisar("Plano criado. Agora as carretas.");
+  }
+  abrir(plano ? "Editar plano" : "Novo plano de mobilização", form, [
+    plano ? el("button", { type: "button", class: "perigo-link", onclick: () => excluirPlano(plano) }, "Excluir o plano") : null,
+    el("span", { class: "vao" }),
+    el("button", { type: "button", onclick: fechar }, "Cancelar"),
+    el("button", { type: "button", class: "primario", onclick: salvar }, plano ? "Salvar" : "Criar e adicionar carretas"),
+  ]);
+}
+
+function excluirPlano(plano) {
+  confirmar("Excluir o plano?", `O plano "${plano.nome}"` + (plano.carretas.length ? `, com ${plural(plano.carretas.length, "carreta", "carretas")},` : "") +
+    " sai deste navegador.", "Excluir o plano", () => {
+    const guardado = PL.excluirPlano(plano.id);
+    ui.plano = "";
+    redesenhar();
+    avisar("Plano excluído.", { acao: () => { PL.devolverPlano(guardado); ui.plano = guardado.plano.id; redesenhar(); }, tempo: 9000 });
+  }, { perigo: true });
+}
+
+function duplicar(plano) {
+  const copia = PL.duplicarPlano(plano.id);
+  ui.plano = copia.id;
+  redesenhar();
+  avisar("Cópia criada: teste outra otimização nela sem perder a do plano original.", { tempo: 8000 });
+}
+
+async function baixarExcel(plano) {
+  const { colunas, linhas } = PL.planilha(plano);
+  const nome = `${plano.nome.replace(/[\\/:*?"<>|]+/g, "-")}-otimizacao-${hoje()}.xlsx`;
+  baixar(nome, await gerarXlsx({ aba: "Plano de mobilização", colunas, linhas }),
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+}
+
+/** Nova carreta (com `padrao` preenchendo: a rota e o conjunto da última) ou
+ *  editar uma. */
+function abrirCarreta(plano, c = null, padrao = {}) {
+  const ultima = [...plano.carretas].sort((a, b) => a.numero - b.numero).at(-1);
+  const b = c || { numero: PL.proximoNumero(plano), conjunto: ultima?.conjunto || "", origem: ultima?.origem || "",
+    destino: ultima?.destino || "", ...padrao };
+  const numeroCampo = entrada("cr-num", String(b.numero ?? ""), { inputmode: "numeric", maxlength: 3 });
+  const pesoCampo = entrada("cr-peso", b.peso != null ? PL.peso(b.peso) : "", { inputmode: "decimal", placeholder: "Ex.: 29,75" });
+  const conjunto = entrada("cr-conj", b.conjunto, { list: "cr-conjuntos", placeholder: "Ex.: Cavalo mecânico + carga seca 12m 3 eixos",
+    autofocus: !b.conjunto, maxlength: 120 });
+  const tipo = el("select", { id: "f-cr-tipo" });
+  const origem = entrada("cr-origem", b.origem, { list: "cr-lugares", placeholder: "Ex.: Fortaleza, CE", maxlength: 120 });
+  const destino = entrada("cr-destino", b.destino, { list: "cr-lugares", placeholder: "Ex.: São Bento do Norte, RN", maxlength: 120 });
+  const kmInfo = el("small", { class: "dica" });
+  const carga = el("textarea", { id: "f-cr-carga", rows: 4, value: b.carga || "", autofocus: !!b.conjunto && !c,
+    placeholder: "Um item por linha, ex.:\n2x Lastro central tipo 2 (8,00 t)\n1x Placa de contrapeso (10,00 t)" });
+  const otim = el("select", { id: "f-cr-otim" });
+  const tipoOtim = el("select", { id: "f-cr-tipootim" });
+  const campoTipoOtim = campo("Conjunto no plano otimizado", tipoOtim, { nome: "tipoOtim",
+    dica: "Troque se no plano otimizado vai outro conjunto (ex.: uma carga seca no lugar da prancha)." });
+
+  const opcoesTipo = (primeira, escolhido) => [el("option", { value: "", selected: !escolhido }, primeira),
+    ...P.tabela().tipos.map(t => el("option", { value: t.codigo, selected: t.codigo === escolhido }, `${t.codigo} — ${t.descricao} (${reais(t.valorKm)}/km)`))];
+  // o que foi escolhido em cada lista (as listas são refeitas quando o conjunto ou a rota mudam)
+  const escolha = { tipo: c?.tipo || "", tipoOtim: c?.tipoOtim || "", otim: c?.sai ? (c.vaiPara ? `sai:${c.vaiPara}` : "sai") : "" };
+  // "pelo conjunto" mostra o tipo que o conjunto escrito dá
+  function verTipo() {
+    const auto = PL.tipoDoConjunto(conjunto.value);
+    tipo.replaceChildren(...opcoesTipo(auto ? `Pelo conjunto: ${porKm(auto)}` : "Pelo conjunto: não achei o tipo — escolha", escolha.tipo));
+    verTipoOtim();
+  }
+  function verTipoOtim() {
+    const atualTipo = escolha.tipo ? P.acharTipo(escolha.tipo) : PL.tipoDoConjunto(conjunto.value);
+    tipoOtim.replaceChildren(...opcoesTipo(atualTipo ? `O mesmo (${porKm(atualTipo)})` : "O mesmo", escolha.tipoOtim));
+  }
+  // o KM e as carretas que podem receber dependem da rota escrita
+  function verRota() {
+    const chave = PL.chaveRota(origem.value, destino.value);
+    const temRota = origem.value.trim() && destino.value.trim();
+    const km = temRota ? plano.kms[chave] : null;
+    kmInfo.textContent = !temRota ? "" : km ? `KM desta rota no plano: ${kmTexto(km.km)} km.` : "O KM desta rota é calculado pela estrada ao salvar.";
+    const eu = { id: c?.id || "", origem: origem.value, destino: destino.value, sai: false, vaiPara: c?.vaiPara || "" };
+    const opcoes = opcoesOtim(plano, eu, PL.contas(plano));
+    // a carreta escolhida antes não é mais da mesma rota: fica só "sai"
+    if (!opcoes.some(([v]) => v === escolha.otim)) escolha.otim = escolha.otim ? "sai" : "";
+    otim.replaceChildren(...opcoes.map(([v, n]) => el("option", { value: v, selected: v === escolha.otim }, n)));
+    campoTipoOtim.hidden = escolha.otim !== "";
+  }
+  conjunto.addEventListener("input", verTipo);
+  tipo.addEventListener("change", () => { escolha.tipo = tipo.value; verTipoOtim(); });
+  tipoOtim.addEventListener("change", () => { escolha.tipoOtim = tipoOtim.value; });
+  origem.addEventListener("change", verRota);
+  destino.addEventListener("change", verRota);
+  otim.addEventListener("change", () => { escolha.otim = otim.value; campoTipoOtim.hidden = otim.value !== ""; });
+  verTipo();
+  verRota();
+
+  const form = el("form", { class: "form", novalidate: true, onsubmit: e => { e.preventDefault(); salvar(); } },
+    lista("cr-conjuntos", PL.CONJUNTOS),
+    lista("cr-lugares", PL.lugares()),
+    el("div", { class: "linha-2" },
+      campo("Nº da carreta", numeroCampo, { nome: "numero" }),
+      campo("Peso da carga (t)", pesoCampo, { nome: "peso" })),
+    campo("Conjunto transportador", conjunto, { nome: "conjunto" }),
+    campo("Tipo na tabela de preços (o R$/km)", tipo, { nome: "tipo" }),
+    el("div", { class: "linha-2" },
+      campo("Origem", origem, { nome: "origem" }),
+      campo("Destino", destino, { nome: "destino" })),
+    kmInfo,
+    campo("Carga", carga, { nome: "carga" }),
+    el("fieldset", { class: "grupo-form" }, el("legend", {}, "Otimização de carga"),
+      campo("No plano otimizado", otim, { nome: "otim" }),
+      campoTipoOtim),
+    el("button", { type: "submit", hidden: true }));
+
+  const dados = () => ({
+    numero: numeroCampo.value, peso: pesoCampo.value, conjunto: conjunto.value, tipo: tipo.value,
+    origem: origem.value, destino: destino.value, carga: carga.value,
+    sai: otim.value.startsWith("sai"), vaiPara: otim.value.split(":")[1] || "", tipoOtim: tipoOtim.value,
+  });
+  function salvar(outra = false) {
+    const d = dados();
+    if (!mostrarErros(form, PL.conferirCarreta(plano, d, c?.id || null).erros)) return;
+    const n = n2(PL.lerNumero(d.numero));
+    if (c) PL.editarCarreta(plano.id, c.id, d); else PL.novaCarreta(plano.id, d);
+    if (outra) {
+      redesenhar();
+      abrirCarreta(plano, null, { conjunto: d.conjunto, origem: d.origem, destino: d.destino });
+      avisar(`Carreta ${n} salva. Agora a próxima.`);
+      return;
+    }
+    pronto(c ? `Carreta ${n} salva.` : `Carreta ${n} adicionada.`);
+  }
+  abrir(c ? `Carreta ${n2(c.numero)}` : "Nova carreta", form, [
+    c ? el("button", { type: "button", class: "perigo-link", onclick: () => {
+      const guardado = PL.excluirCarreta(plano.id, c.id);
+      pronto();
+      avisar(`Carreta ${n2(c.numero)} excluída.`, { acao: () => { PL.devolverCarreta(guardado); redesenhar(); }, tempo: 9000 });
+    } }, "Excluir a carreta") : null,
+    el("span", { class: "vao" }),
+    el("button", { type: "button", onclick: fechar }, "Cancelar"),
+    c ? null : el("button", { type: "button", onclick: () => salvar(true) }, "Salvar e adicionar outra"),
+    el("button", { type: "button", class: "primario", onclick: () => salvar() }, "Salvar"),
+  ]);
+}

@@ -34,10 +34,12 @@ export function avisar(texto, { acao = null, rotulo = "Desfazer", tempo = 5000 }
   setTimeout(() => aviso.remove(), tempo);
 }
 
-/** Entrega um arquivo para quem está usando. */
+/** Entrega um arquivo para quem está usando. O nome vai sem acento: com
+ *  acento, alguns navegadores trocam o nome todo por "download". */
 export function baixar(nome, conteudo, tipo) {
   const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
-  const a = el("a", { href: url, download: nome });
+  const seguro = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7e]/g, "-");
+  const a = el("a", { href: url, download: seguro });
   document.body.append(a);
   a.click();
   a.remove();

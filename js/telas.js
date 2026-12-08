@@ -6,6 +6,7 @@ import { el, hoje, somaDias, difDias, inicioDaSemana, brCurto, brData, porExtens
 import * as D from "./dados.js";
 import * as M from "./mobilizacoes.js";
 import * as K from "./kmvazio.js";
+import * as PL from "./planos.js";
 import { ui, redesenhar } from "./estado.js";
 import { filtrados, barraFiltros, linhaItem, vazio, cartao } from "./comum.js";
 import { abrirFicha, abrirFormulario, confirmar } from "./caixas.js";
@@ -294,9 +295,11 @@ export const dados = {
     const nm = M.todas().length;
     const nf = M.todas().reduce((s, m) => s + m.frotas.length, 0);
     const nk = K.tabela()?.linhas.length || 0;
-    const tem = n + nm > 0 || !!K.tabela();
-    const oQue = [n ? plural(n, "programação", "programações") : "", nm ? plural(nm, "mobilização", "mobilizações") : ""]
-      .filter(Boolean).join(" e ");
+    const np = PL.todos().length;
+    const tem = n + nm + np > 0 || !!K.tabela();
+    const partes = [n ? plural(n, "programação", "programações") : "", nm ? plural(nm, "mobilização", "mobilizações") : "",
+      np ? plural(np, "plano de mobilização", "planos de mobilização") : ""].filter(Boolean);
+    const oQue = partes.length > 1 ? partes.slice(0, -1).join(", ") + " e " + partes.at(-1) : partes.join("");
     const OQue = oQue ? oQue[0].toUpperCase() + oQue.slice(1) : "";
     const arquivo = el("input", { type: "file", accept: ".json,application/json", hidden: true });
     let substituir = false;
@@ -329,7 +332,8 @@ export const dados = {
         el("p", {}, "Para levar para outro aparelho, use ", el("b", {}, "Enviar para outro aparelho"), ", logo abaixo."),
         el("p", { class: "dados-num" }, el("b", {}, String(n)), " ", n === 1 ? "programação" : "programações",
           " · ", el("b", {}, String(nm)), " ", nm === 1 ? "mobilização" : "mobilizações", nf ? ` (${plural(nf, "frota", "frotas")})` : "",
-          K.tabela() ? [" · ", el("b", {}, String(nk)), " ", nk === 1 ? "linha" : "linhas", " no controle de KM vazio"] : null))),
+          K.tabela() ? [" · ", el("b", {}, String(nk)), " ", nk === 1 ? "linha" : "linhas", " no controle de KM vazio"] : null,
+          np ? [" · ", el("b", {}, String(np)), " ", np === 1 ? "plano de mobilização" : "planos de mobilização"] : null))),
       cartao("Passar para outro aparelho", el("div", {},
         el("p", {}, "Gera um link com tudo o que está neste aparelho. Mande o link para você mesmo e abra no outro aparelho: lá, o site pergunta se quer juntar."),
         el("button", { type: "button", class: "primario", disabled: !tem, onclick: () => abrirEnviar() }, "Enviar para outro aparelho")),
@@ -341,13 +345,13 @@ export const dados = {
         } }, icone("baixar"), "Baixar backup"),
         el("button", { type: "button", onclick: () => restaurar(false) }, "Restaurar backup (juntar)"),
         el("button", { type: "button", onclick: () => restaurar(true) }, "Restaurar backup (substituir tudo)"),
-        arquivo), { sub: "arquivo .json, com programações e mobilizações" }),
+        arquivo), { sub: "arquivo .json, com tudo o que está aqui" }),
       cartao("Planilha", el("div", { class: "botoes" },
         csvBotao("Programações para o Excel", "programacao-completa", () => D.planilha(
           [...D.todos()].sort((a, b) => a.data.localeCompare(b.data) || D.ordemDoDia(a, b))), n),
         csvBotao("Mobilizações para o Excel", "mobilizacoes-completo", () => M.planilha(M.todas()), nm)), { sub: "arquivo .csv" }),
       cartao("Apagar tudo", el("div", {},
-        el("p", {}, "Apaga todas as programações, as mobilizações e o controle de KM vazio deste navegador. Não tem volta — baixe o backup antes."),
+        el("p", {}, "Apaga todas as programações, as mobilizações, o controle de KM vazio e os planos de mobilização deste navegador. Não tem volta — baixe o backup antes."),
         el("button", { type: "button", class: "perigo", disabled: !tem, onclick: () => confirmar("Apagar tudo?",
           `${OQue}: tudo será apagado deste navegador. Não tem como desfazer.`, "Apagar tudo",
           () => { D.apagarTudo(); redesenhar(); avisar("Tudo apagado."); }, { perigo: true }) }, "Apagar tudo"))));

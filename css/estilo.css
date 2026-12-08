@@ -397,6 +397,57 @@ p.dica { font-size: 12.5px; color: var(--fraco); }
 .pct-linha input { width: 72px; height: 34px; text-align: right; }
 .precos-tabela td.calculado { padding: 0 7px; color: var(--fraco); text-align: right; font-variant-numeric: tabular-nums; }
 
+/* ── Plano de mobilização ───────────────────────────────────────────────── */
+.planos { display: flex; flex-direction: column; gap: 14px; }
+.planos-topo { display: flex; flex-direction: column; gap: 10px; }
+.nums-plano { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.nums-plano .num b { font-size: 21px; overflow-wrap: anywhere; }
+.num.bom { background: var(--verde-f); border-color: transparent; }
+.num.bom b, .num.bom span { color: var(--verde-txt); }
+.plano-cab .mob-cab { flex-wrap: wrap; margin-bottom: 0; }
+.plano-cab .mob-obs { margin: 10px 0 0; }
+.escolha-plano { flex: 1 1 260px; max-width: 520px; }
+.rota-cab { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 18px; margin-bottom: 8px; }
+.rota-tit { flex: 1 1 300px; min-width: 0; }
+.rota-tit h2 { font-size: 15.5px; font-weight: 750; overflow-wrap: anywhere; }
+.rota-tit .seta { color: var(--muito-fraco); font-weight: 500; }
+.rota-km { flex: 0 1 360px; min-width: 0; }
+.rota-km .km-linha input { width: 110px; height: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.rota-km .rota-estado { margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
+button.link-acao { border: 0; background: transparent; padding: 0; color: var(--marca); font-weight: 650; font-size: inherit; text-decoration: underline; }
+button.link-acao:hover { background: transparent; color: var(--marca-forte); }
+.rota-pe { margin-top: 10px; }
+.plano-tabela { border-collapse: collapse; width: 100%; min-width: 820px; font-size: 13px; }
+.plano-tabela th { font-size: 11.5px; font-weight: 700; color: var(--fraco); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--borda); white-space: nowrap; }
+.plano-tabela td { padding: 8px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+.plano-tabela .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plano-tabela .numero small { display: block; font-size: 11.5px; color: var(--fraco); }
+.plano-tabela .numero small.recebe { white-space: normal; min-width: 110px; }
+.plano-tabela td.n { width: 44px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.plano-tabela td.conjunto { width: 22%; }
+.plano-tabela td.carga { min-width: 230px; }
+.plano-tabela .conj-txt { display: block; overflow-wrap: anywhere; }
+.plano-tabela td.otim { width: 230px; }
+.plano-tabela td.otim select { width: 100%; height: 34px; font-size: 12.5px; }
+.plano-tabela td.acoes { width: 70px; text-align: right; }
+.tipo-chip { display: inline-block; margin-top: 4px; font-size: 11.5px; font-weight: 700; color: var(--azul-txt); background: var(--azul-f); border-radius: 6px; padding: 1px 7px; }
+.tipo-chip.falta { color: var(--vermelho-txt); background: var(--vermelho-f); }
+.carga-txt { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; color: var(--fraco); font-size: 12.5px; }
+.plano-tabela tr.sai td.n, .plano-tabela tr.sai td.conjunto, .plano-tabela tr.sai .carga-txt { color: var(--muito-fraco); }
+.plano-tabela tr.sai .tipo-chip { opacity: .6; }
+.plano-tabela tr.sai td.n { text-decoration: line-through; }
+.plano-tabela tr.sai td { background: var(--verde-f); }
+.plano-tabela tr.sai td.otim select { border-color: var(--verde); }
+.plano-tabela s { color: var(--fraco); }
+.plano-tabela small.recebe { color: var(--azul-txt); font-weight: 650; }
+.plano-tabela small.troca { color: var(--ambar-txt); font-weight: 650; }
+.economia { color: var(--verde-txt); font-weight: 750; }
+.plano-tabela small.economia { color: var(--verde-txt); font-weight: 750; }
+.resumo-otim { min-width: 640px; }
+.resumo-otim tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid var(--borda); }
+.otim-frase { font-size: 14px; margin-bottom: 10px; }
+.otimizacao .dica { margin-top: 10px; }
+
 /* ── Dados ──────────────────────────────────────────────────────────────── */
 .dados { display: grid; gap: 14px; max-width: 760px; }
 .dados p + p { margin-top: 8px; }
@@ -539,6 +590,29 @@ dialog#caixa::backdrop { background: rgba(15, 20, 35, .45); }
   .calc-tabela .calc-porkm, .calc-tabela .calc-sem-diaria { display: none !important; }
   .nums .num:first-child { grid-column: 1 / -1; }
   .mob-cab { flex-wrap: wrap; }
+
+  /* o plano: cada carreta vira um bloco, com o rótulo de cada número */
+  .plano-tabela, .plano-tabela tbody, .plano-tabela tfoot { display: block; width: 100%; min-width: 0; }
+  .plano-tabela thead { display: none; }
+  .plano-tabela tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; padding: 12px 6px; border-bottom: 1px solid var(--linha); }
+  .plano-tabela td, .plano-tabela tr.sai td { padding: 0; border: 0; width: auto; background: transparent; }
+  .plano-tabela tr.sai { background: var(--verde-f); }
+  .plano-tabela td.n { grid-column: 1; width: auto; }
+  .plano-tabela td.conjunto { grid-column: 2; width: auto; }
+  .plano-tabela td.acoes { grid-column: 3; grid-row: 1; width: auto; }
+  .plano-tabela td.carga, .plano-tabela td.numero, .plano-tabela td.otim,
+  .plano-tabela td.rota, .plano-tabela td.mudou { grid-column: 1 / -1; width: auto; }
+  .plano-tabela td.numero { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .plano-tabela td.numero::before { content: attr(data-rotulo); color: var(--fraco); font-weight: 400; text-align: left; white-space: nowrap; }
+  .resumo-otim tr { grid-template-columns: minmax(0, 1fr); }
+  .resumo-otim td.conjunto { grid-column: 1; }
+  .resumo-otim td.rota { color: var(--fraco); font-size: 12.5px; }
+  .resumo-otim tfoot td:first-child { display: none; }
+  .rota-km { flex-basis: 100%; }
+  .nums-plano { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nums-plano .num:first-child { grid-column: auto; }
+  .nums-plano .num:nth-child(n+3) { grid-column: 1 / -1; }
+  .plano-cab .botoes { width: 100%; }
 
   dialog#caixa { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 16px 16px 0 0; max-height: 92dvh; }
   .cx { max-height: 92dvh; }

@@ -20,6 +20,7 @@ export const ui = {
   kmLimite: 300,              // Controle de KM vazio: quantas linhas aparecem
   kmAba: "controle",          // Controle de KM vazio: controle, calculadora ou precos
   calc: {},                   // a Calculadora de KM: origem, destino, km, dias, tipo
+  plano: "",                  // Plano de mobilização: o id do plano na tela
 };
 
 let tudo = () => {}, corpo = () => {};
