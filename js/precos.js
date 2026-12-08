@@ -2,6 +2,11 @@
 // a diária e a locação. O KM vazio é cobrado em uma porcentagem do valor do KM
 // (85% na tabela de 01/12/2026). Vem preenchida com essa tabela e se edita no
 // site; enquanto ninguém edita, nada é guardado e vale a original.
+//
+// O conjunto escrito de qualquer jeito acha o seu tipo pelo padrão da tabela:
+// "Cavalo mecânico + carga seca 03 eixos" → Carga Seca (R$ 12,00/km);
+// "Prancha reta 14m 4 eixos" → Prancha 4 Eixos (R$ 24,00/km); "Prancha 12m 4
+// + dolly" → Prancha 4 Eixos com Dolly (R$ 26,00/km); e assim por diante.
 
 import { banco, gravar } from "./armazem.js";
 import { semAcento, texto } from "./util.js";
@@ -17,7 +22,7 @@ export const ORIGINAL = {
     { codigo: "RODOTREM", descricao: "Rodotrem", valorKm: 19, diaria: 1600, locacao: 40000 },
     { codigo: "P3", descricao: "Prancha 3 Eixos", valorKm: 15, diaria: 1800, locacao: 30000 },
     { codigo: "BITREM", descricao: "Bitrem", valorKm: 19, diaria: 1600, locacao: 40000 },
-    { codigo: "CS", descricao: "Carga Seca 5 Eixos", valorKm: 12, diaria: 800, locacao: 30000 },
+    { codigo: "CS", descricao: "Carga Seca", valorKm: 12, diaria: 800, locacao: 30000 },
     { codigo: "P4+DOLLY", descricao: "Prancha 4 Eixos com Dolly", valorKm: 26, diaria: 2500, locacao: 50000 },
   ],
 };
@@ -111,11 +116,46 @@ export const porKmVazio = (tipo, percentual = tabela().percentualVazio) => centa
 /** "Prancha 04 eixos", "p4", "P4 + Dolly" → "prancha4eixos", "p4", "p4+dolly". */
 const normaliza = s => semAcento(s).replace(/\b0+(\d)/g, "$1").replace(/com\s+dolly/g, "+dolly").replace(/[^a-z0-9+]/g, "");
 
-/** O tipo pelo código ou pela descrição, do jeito que for escrito; ou null. */
+// o padrão: a família do conjunto (carga seca, prancha, bitrem…), os eixos e o dolly
+function familia(t) {
+  if (/locomotiva|esteira|\ble\s*\d/.test(t)) return "le";
+  if (/rodotrem/.test(t)) return "rodotrem";
+  if (/bitrem/.test(t)) return "bitrem";
+  if (/carga\s*seca|\bcs\b/.test(t)) return "cs";
+  if (/prancha|\bp\s*\d/.test(t)) return "prancha";
+  return "";
+}
+const eixosDe = t => Number((t.match(/(\d+)\s*eix/) || t.match(/(\d+)\s*e\b/) || t.match(/\ble\s*(\d+)/) ||
+  t.match(/\bp\s*(\d+)\b/) || t.match(/(?:^|[\s(+])([2-9])(?![\d.,]|\s*(?:m|t|ton)\b)/) || [])[1]) || 0;
+const padrao = escrito => {
+  const t = semAcento(escrito);
+  return { familia: familia(t), eixos: eixosDe(t), dolly: /dolly/.test(t) };
+};
+
+/** O tipo da tabela que segue o padrão do conjunto escrito: a mesma família;
+ *  os mesmos eixos (ou um tipo da família sem eixos, como "Carga Seca", que
+ *  vale para qualquer quantidade); com dolly só se o conjunto tem dolly. */
+function pelaFamilia(escrito) {
+  const c = padrao(escrito);
+  if (!c.familia) return null;
+  let melhor = null, nota = -1;
+  for (const tipo of tabela().tipos) {
+    const t = padrao(`${tipo.codigo} ${tipo.descricao}`);
+    if (t.familia !== c.familia || (t.dolly && !c.dolly)) continue;
+    if (t.eixos && t.eixos !== c.eixos) continue;
+    const n = (t.eixos ? 4 : 2) + (t.dolly === c.dolly ? 1 : 0);
+    if (n > nota) { melhor = tipo; nota = n; }
+  }
+  return melhor;
+}
+
+/** O tipo pelo código, pela descrição ou pelo conjunto escrito, do jeito que
+ *  for ("p4", "Prancha 04 eixos", "Cavalo mecânico + carga seca 03 eixos");
+ *  ou null. */
 export function acharTipo(escrito) {
   const n = normaliza(String(escrito ?? ""));
   if (!n) return null;
-  return tabela().tipos.find(t => normaliza(t.codigo) === n || normaliza(t.descricao) === n) || null;
+  return tabela().tipos.find(t => normaliza(t.codigo) === n || normaliza(t.descricao) === n) || pelaFamilia(escrito);
 }
 
 /** O valor do KM vazio de uma linha: { tipo, porKm, valor } ou null (tipo
@@ -151,7 +191,8 @@ export function sanear(bruto) {
   const pct = numero(bruto.percentualVazio);
   const tipos = bruto.tipos.filter(t => t && texto(t.codigo, 30)).slice(0, 100).map(t => ({
     codigo: texto(t.codigo, 30).toUpperCase(),
-    descricao: texto(t.descricao, 80),
+    // a tabela de 01/12/2026 diz só "Carga Seca" (vale para qualquer eixo)
+    descricao: texto(t.descricao, 80) === "Carga Seca 5 Eixos" ? "Carga Seca" : texto(t.descricao, 80),
     valorKm: numero(t.valorKm) || 0,
     diaria: Number.isNaN(numero(t.diaria)) ? null : numero(t.diaria),
     locacao: Number.isNaN(numero(t.locacao)) ? null : numero(t.locacao),

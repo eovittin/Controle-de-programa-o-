@@ -240,9 +240,16 @@ carretas e transformar isso em valor.
 - **O valor de cada carreta** = o **R$/km do conjunto** × o **KM da origem
   ao destino** (só a ida carregada). Ex.: carga seca, R$ 12,00/km, numa rota
   de 424 km = R$ 5.088,00. O R$/km vem da **Tabela de preços** (no Controle
-  de KM vazio): o tipo sai do conjunto escrito — carga seca → CS, prancha 4
-  eixos → P4, prancha 4 eixos + dolly → P4+DOLLY, prancha 3 eixos → P3… — ou
-  se escolhe na carreta.
+  de KM vazio, a mesma tabela de preços de 01/12/2026): o tipo sai do
+  conjunto escrito, seguindo o padrão da tabela — **carga seca = R$ 12,00/km**
+  (de quantos eixos for), **prancha 4 eixos = R$ 24,00/km**, prancha 4 eixos
+  com dolly = R$ 26,00, prancha 3 eixos = R$ 15,00, prancha 5 eixos = R$ 32,00,
+  prancha 6 eixos = R$ 50,00, bitrem e rodotrem = R$ 19,00, locomotiva esteira
+  10 e 12 eixos = R$ 130,00 e R$ 156,00 — ou se escolhe na carreta. Cada
+  carreta mostra o tipo e o R$/km usados, e o alto do plano lista os de todas.
+  Um tipo mais exato acrescentado na tabela (ex.: *Carga Seca 3 Eixos* com
+  outro preço) passa a valer para os conjuntos que batem com ele. O mesmo
+  padrão vale para a coluna *Tipo de conjunto* do Controle de KM vazio.
 - **As rotas**: as carretas ficam separadas por rota (origem → destino; o
   plano pode ter várias origens). O KM de cada rota sai **sozinho pela
   estrada**, como nas Mobilizações, e pode ser digitado à mão.

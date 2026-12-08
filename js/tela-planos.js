@@ -18,7 +18,8 @@ const n2 = PL.numeroDaCarreta;
 const { reais } = P;
 const pct = n => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 const kmTexto = n => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
-const porKm = tipo => `${tipo.codigo} · ${reais(tipo.valorKm)}/km`;
+/** "Carga Seca = R$ 12,00/km": o tipo como está na Tabela de preços. */
+const porKm = tipo => `${PL.nomeDoTipo(tipo)} = ${reais(tipo.valorKm)}/km`;
 
 /** O plano na tela: o escolhido, ou o mexido por último. */
 function atual() {
@@ -115,8 +116,25 @@ function numeros(k) {
       numero(reais(t.economia), t.saem || t.trocas
         ? `Economia (${[t.saem ? `${t.saem} a menos` : "", t.trocas ? plural(t.trocas, "troca", "trocas") : ""].filter(Boolean).join(", ")}, ${pct(t.pct)})`
         : "Economia", t.economia > 0 ? "bom" : "")),
+    valoresDoKm(k),
     t.semValor ? el("p", { class: "aviso-atraso" }, `${plural(t.semValor, "carreta ainda sem valor", "carretas ainda sem valor")}: ` +
       "falta o KM da rota ou o tipo do conjunto na Tabela de preços. As somas ficam sem elas.") : null);
+}
+
+/** O R$/km de cada conjunto do plano, como está na Tabela de preços:
+ *  "Carga Seca = R$ 12,00/km · 15 carretas". */
+function valoresDoKm(k) {
+  const usados = new Map();
+  for (const l of k.linhas.values()) {
+    for (const tipo of [l.tipo, l.trocou ? l.tipoOt : null]) {
+      if (tipo) usados.set(tipo.codigo, { tipo, n: (usados.get(tipo.codigo)?.n || 0) + (tipo === l.tipo ? 1 : 0) });
+    }
+  }
+  if (!usados.size) return null;
+  const ordem = P.tabela().tipos.map(t => t.codigo);
+  return el("p", { class: "valores-km" }, el("span", { class: "valores-rot" }, "R$/km de cada conjunto (Tabela de preços):"),
+    [...usados.values()].sort((a, b) => ordem.indexOf(a.tipo.codigo) - ordem.indexOf(b.tipo.codigo)).map(({ tipo, n }) =>
+      el("span", { class: "tipo-chip", title: `Tipo ${tipo.codigo}` }, porKm(tipo), n ? ` · ${plural(n, "carreta", "carretas")}` : "")));
 }
 
 // ── cada rota ────────────────────────────────────────────────────────────────
@@ -170,13 +188,13 @@ function cartaoRota(plano, r, k) {
 
 function linhaCarreta(plano, c, k) {
   const l = k.linhas.get(c.id);
-  const tipo = l.tipo ? el("span", { class: "tipo-chip" }, porKm(l.tipo))
+  const tipo = l.tipo ? el("span", { class: "tipo-chip", title: `Tipo ${l.tipo.codigo} na Tabela de preços` }, porKm(l.tipo))
     : el("span", { class: "tipo-chip falta" }, c.tipo ? `${c.tipo}: fora da Tabela de preços` : "tipo sem preço: escolha em Editar");
   const pesoCel = [c.peso != null ? PL.peso(c.peso) : "—",
     l.recebe.length ? el("small", { class: "recebe" }, `+ carga da ${l.recebe.map(x => n2(x.numero)).join(", ")} = ${PL.peso(l.pesoFinal ?? 0)} t`) : null];
   const valorCel = l.valor == null ? ["—", el("small", {}, l.km == null ? "falta o KM" : "falta o tipo")]
     : c.sai ? [el("s", {}, reais(l.valor)), el("small", { class: "economia" }, "economia")]
-    : l.trocou ? [el("s", {}, reais(l.valor)), el("small", { class: "troca" }, `${l.tipoOt ? porKm(l.tipoOt) : "?"} = ${reais(l.valorOtim)}`)]
+    : l.trocou ? [el("s", {}, reais(l.valor)), el("small", { class: "troca" }, `${l.tipoOt ? PL.nomeDoTipo(l.tipoOt) : "?"}: ${reais(l.valorOtim)}`)]
     : [reais(l.valor), el("small", {}, `${kmTexto(l.km)} km × ${reais(l.tipo.valorKm)}`)];
   return el("tr", { class: c.sai ? "sai" : l.recebe.length ? "recebe" : "", dataset: { id: c.id } },
     el("td", { class: "n" }, n2(c.numero)),
@@ -231,7 +249,7 @@ function otimizacao(plano, k) {
     const oQue = c.sai
       ? (alvo ? `Sai: a carga vai para a ${n2(alvo.numero)}, que fica com ${PL.peso(k.linhas.get(alvo.id).pesoFinal ?? 0)} t`
         : "Sai: a carga é dividida em outras carretas")
-      : `Troca ${l.tipo?.codigo || "?"} por ${l.tipoOt?.codigo || "?"}`;
+      : `Troca ${PL.nomeDoTipo(l.tipo) || "?"} por ${PL.nomeDoTipo(l.tipoOt) || "?"}`;
     return el("tr", {},
       el("td", { class: "conjunto" }, el("b", {}, n2(c.numero)), " · ", c.conjunto),
       el("td", { class: "rota" }, `${c.origem} → ${c.destino}`),

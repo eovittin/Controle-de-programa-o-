@@ -58,23 +58,14 @@ export const peso = n => n == null ? "" : n.toLocaleString("pt-BR", { minimumFra
 
 // ── o tipo de cada conjunto (para o R$/km) ───────────────────────────────────
 
-/** O tipo da tabela de preços pelo conjunto escrito, ou null:
- *  "Cavalo mecânico + carga seca 03 eixos" → CS; "Prancha reta 14m 4 eixos"
- *  → P4; "Prancha reta 12m 4 + dolly" → P4+DOLLY. */
-export function tipoDoConjunto(conjunto) {
-  const t = semAcento(conjunto);
-  if (!t.trim()) return null;
-  const eixos = Number((t.match(/(\d+)\s*eix/) || t.match(/(\d+)\s*e\b/) || t.match(/\bp\s*(\d)\b/) ||
-    t.match(/(?:^|[\s(])([2-9])(?![\d.,]|\s*(?:m|t|ton)\b)/) || [])[1]) || 0;
-  if (/locomotiva|\ble\s*\d/.test(t)) return P.acharTipo(`LE ${eixos || 12} EIXOS`);
-  if (/rodotrem/.test(t)) return P.acharTipo("RODOTREM");
-  if (/bitrem/.test(t)) return P.acharTipo("BITREM");
-  if (/carga seca|\bcs\b/.test(t)) return P.acharTipo("CS");
-  if (/prancha|\bp\s*\d/.test(t) && eixos) {
-    return (/dolly/.test(t) && P.acharTipo(`P${eixos}+DOLLY`)) || P.acharTipo(`P${eixos}`);
-  }
-  return P.acharTipo(conjunto);
-}
+/** O tipo da tabela de preços pelo conjunto escrito, ou null, seguindo o
+ *  padrão da tabela: "Cavalo mecânico + carga seca 03 eixos" → Carga Seca
+ *  (R$ 12,00/km); "Prancha reta 14m 4 eixos" → Prancha 4 Eixos (R$ 24,00/km);
+ *  "Prancha reta 12m 4 + dolly" → Prancha 4 Eixos com Dolly (R$ 26,00/km). */
+export const tipoDoConjunto = conjunto => P.acharTipo(conjunto);
+
+/** "Carga Seca", "Prancha 4 Eixos" (a descrição da tabela), ou o código. */
+export const nomeDoTipo = tipo => tipo ? tipo.descricao || tipo.codigo : "";
 
 /** O tipo da carreta: o escolhido, ou o do conjunto. */
 export const tipoDaCarreta = c => c.tipo ? P.acharTipo(c.tipo) : tipoDoConjunto(c.conjunto);
@@ -424,8 +415,8 @@ export function planilha(plano) {
     const otim = c.sai ? (alvo ? `Sai: carga vai para a ${numeroDaCarreta(alvo.numero)}` : "Sai do plano")
       : l.recebe.length ? `Fica e recebe a carga da ${l.recebe.map(x => numeroDaCarreta(x.numero)).join(", ")}` : "Fica";
     return [String(c.numero), c.origem, c.destino, l.km == null ? "" : P.comoCelula(l.km).replace(/,00$/, ""), c.conjunto,
-      l.tipo?.codigo || "", dinheiro(l.tipo?.valorKm), c.carga, c.peso == null ? "" : peso(c.peso),
-      dinheiro(l.valor), otim, c.sai ? "" : l.tipoOt?.codigo || "", dinheiro(l.valorOtim), dinheiro(l.economia)];
+      nomeDoTipo(l.tipo), dinheiro(l.tipo?.valorKm), c.carga, c.peso == null ? "" : peso(c.peso),
+      dinheiro(l.valor), otim, c.sai ? "" : nomeDoTipo(l.tipoOt), dinheiro(l.valorOtim), dinheiro(l.economia)];
   });
   const t = k.total;
   linhas.push(["Total", "", "", "", `${t.n} carretas`, "", "", "", peso(t.peso), dinheiro(t.valor),
