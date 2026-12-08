@@ -117,8 +117,14 @@ Dentro de cada mobilização, **+ Adicionar frota**:
   com um tipo que saiu da lista continua com ele (aparece como *tipo antigo*)
   até alguém escolher outro.
 - **Motorista**.
-- **Deslocamento** — o início e o fim previsto da viagem da frota, da origem
-  ao destino da mobilização. "Adicionar e outra" traz as mesmas datas.
+- **Deslocamento** — a viagem da frota: **origem**, **destino**, o **KM**
+  pela estrada (o mesmo cálculo da mobilização), o **início** e o **fim
+  previsto**. Origem e destino em branco valem os da mobilização, com o KM
+  dela; a frota que sai de outra base escreve a sua origem e o KM se calcula
+  para ela. "Adicionar e outra" traz as mesmas datas e a mesma rota.
+- O cartão da mobilização soma o **KM dos deslocamentos** de todas as frotas
+  (5 frotas de 75 km: 375 km), e a linha de cada frota mostra o dela; no
+  filtro por mês, o número do alto é essa soma.
 - **Situação** — Aguardando, Em mobilização, Mobilizada, Desmobilizada.
 - **Datas** — a de mobilização e a de desmobilização. Enquanto não aconteceu,
   é previsão; **Mobilizada** pede o dia em que chegou, e **Desmobilizada**, o

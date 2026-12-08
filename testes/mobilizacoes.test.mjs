@@ -199,13 +199,14 @@ test("planilha das mobilizações: uma linha por frota", () => {
   const m = mob({ nome: "Contrato; com ponto e vírgula", tipoMob: "Transferência", projeto: "CapEx", origem: "Mossoró, RN", destino: "Alto do Rodrigues, RN", km: "87,5" });
   frota(m, { frota: "617", carga: "Transformador 40t", tipo: "Prancha 06 eixos com dolly", motorista: "Zé", dataMobilizacao: "2026-10-20",
     deslocInicio: "2026-10-19", deslocFim: "2026-10-20" });
-  frota(m, { frota: "620" });
+  frota(m, { frota: "620", origem: "Natal, RN", km: "300" });
   mob({ nome: "Vazia" });
   const linhas = M.planilha(M.todas(), "2026-10-25").split("\r\n");
-  assert.ok(linhas[0].startsWith("﻿Mobilização;Tipo de mobilização;Projeto;Local;Origem;Destino;KM;Início da mobilização;Fim previsto da mobilização;Situação da mobilização;Frota;Carga;Tipo;Motorista;Situação da frota;Início do deslocamento;Fim previsto do deslocamento;Mobilização da frota;"));
+  assert.ok(linhas[0].startsWith("﻿Mobilização;Tipo de mobilização;Projeto;Local;Origem;Destino;KM;Início da mobilização;Fim previsto da mobilização;Situação da mobilização;Frota;Carga;Tipo;Motorista;Situação da frota;Início do deslocamento;Fim previsto do deslocamento;Origem do deslocamento;Destino do deslocamento;KM do deslocamento;Mobilização da frota;"));
   assert.equal(linhas.length, 4);
-  assert.equal(linhas[1], '"Contrato; com ponto e vírgula";Transferência;CapEx;Alto do Rodrigues;Mossoró, RN;Alto do Rodrigues, RN;87,5;20/10/2026;;Planejada;F-617;Transformador 40t;Prancha 06 eixos com dolly;Zé;Aguardando;19/10/2026;20/10/2026;20/10/2026;;Sim');
-  assert.equal(linhas[3], "Vazia;;;Alto do Rodrigues;;;;20/10/2026;;Sem frotas;;;;;;;;;;");
+  assert.equal(linhas[1], '"Contrato; com ponto e vírgula";Transferência;CapEx;Alto do Rodrigues;Mossoró, RN;Alto do Rodrigues, RN;87,5;20/10/2026;;Planejada;F-617;Transformador 40t;Prancha 06 eixos com dolly;Zé;Aguardando;19/10/2026;20/10/2026;Mossoró, RN;Alto do Rodrigues, RN;87,5;20/10/2026;;Sim');
+  assert.ok(linhas[2].includes(";Natal, RN;Alto do Rodrigues, RN;300;"), "a frota com origem própria");
+  assert.equal(linhas[3], "Vazia;;;Alto do Rodrigues;;;;20/10/2026;;Sem frotas;;;;;;;;;;;;;");
 });
 
 test("o mês de cada mobilização: qualquer data dela conta", () => {
@@ -267,4 +268,28 @@ test("tipo de mobilização: texto livre, sugestões, busca e histórico", () =>
   assert.ok(M.casaBusca(a, "transferencia"));
   M.editarMob(a.id, M.conferirMob({ ...a, tipoMob: "Desmobilização" }).limpo);
   assert.equal(a.historico.at(-1).texto, "Editada: tipo de mobilização");
+});
+
+test("a rota da frota: a dela ou a da mobilização, e a soma do KM", () => {
+  D.apagarTudo();
+  const m = mob({ nome: "Frota 365 - 09.12", origem: "João Câmara/RN", destino: "São Miguel do Gostoso/RN", km: 75 });
+  assert.equal(M.kmTotal(m), 75, "sem frotas, o KM da mobilização");
+  const a = frota(m, { frota: "326/696" });
+  const b = frota(m, { frota: "614/691" });
+  assert.deepEqual(M.rotaDaFrota(m, a), { origem: "João Câmara/RN", destino: "São Miguel do Gostoso/RN", km: 75, propria: false });
+  assert.equal(M.kmTotal(m), 150, "duas frotas na rota da mobilização");
+  // uma frota que sai de outra base, com o KM dela
+  M.editarFrota(m.id, b.id, M.conferirFrota({ ...b, origem: "Mossoró/RN", km: 280, kmAuto: true }).limpo);
+  assert.deepEqual(M.rotaDaFrota(m, b), { origem: "Mossoró/RN", destino: "São Miguel do Gostoso/RN", km: 280, propria: true });
+  assert.equal(M.kmTotal(m), 355);
+  assert.equal(m.historico.at(-1).texto, "614/691 editada: origem do deslocamento, KM do deslocamento");
+  // origem própria sem KM: não herda o da mobilização (é outro caminho)
+  M.editarFrota(m.id, b.id, M.conferirFrota({ ...b, km: "" }).limpo);
+  assert.equal(M.rotaDaFrota(m, b).km, null);
+  assert.equal(M.kmTotal(m), 75);
+  // o KM digitado na frota, mesmo na rota da mobilização, vale
+  M.editarFrota(m.id, a.id, M.conferirFrota({ ...a, km: "80" }).limpo);
+  assert.equal(M.rotaDaFrota(m, a).km, 80);
+  assert.ok(M.conferirFrota({ frota: "1", km: "longe" }).erros.km);
+  assert.ok(M.casaBusca(m, "mossoro"), "a origem da frota entra na busca");
 });

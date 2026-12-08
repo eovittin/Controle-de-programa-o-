@@ -84,11 +84,11 @@ const numero = (valor, rotulo, classe = "") => el("div", { class: "num " + class
 /** Os números do mês escolhido, das mobilizações que estão na tela. */
 function resumoDoMes(lista, ref) {
   const frotas = lista.flatMap(m => m.frotas);
-  const km = lista.reduce((s, m) => s + (Number(m.km) || 0), 0);
+  const km = lista.reduce((s, m) => s + M.kmTotal(m), 0);
   const atrasadas = frotas.filter(f => M.atrasada(f, ref)).length;
   return el("div", { class: "nums" },
     numero(lista.length, `${lista.length === 1 ? "Mobilização" : "Mobilizações"} em ${nomeMes(ui.mesMob)}`),
-    numero(km.toLocaleString("pt-BR"), "KM total (origem → destino)"),
+    numero(km.toLocaleString("pt-BR"), "KM dos deslocamentos (todas as frotas)"),
     numero(frotas.length, "Frotas"),
     numero(frotas.filter(f => f.situacao === "mobilizada").length, "Frotas mobilizadas"),
     numero(atrasadas, "Atrasadas", atrasadas ? "alerta" : ""));
@@ -115,8 +115,10 @@ function periodo(de, ate) {
 function cartaoMob(m, ref) {
   const s = M.situacaoMob(m);
   const c = M.contas(m);
+  const kmFrotas = M.kmTotal(m);
   const contas = m.frotas.length ? [plural(m.frotas.length, "frota", "frotas"),
-    ...Object.keys(PLURAIS).filter(k => c[k]).map(k => plural(c[k], ...PLURAIS[k]))].join(" · ") : "";
+    ...Object.keys(PLURAIS).filter(k => c[k]).map(k => plural(c[k], ...PLURAIS[k])),
+    kmFrotas ? `${kmFrotas.toLocaleString("pt-BR")} km nos deslocamentos` : ""].filter(Boolean).join(" · ") : "";
   const doPeriodo = periodo(m.inicio, m.fimPrevisto);
   const sub = [m.tipoMob, m.projeto ? "Projeto: " + m.projeto : "", m.local, doPeriodo ? "mobilização " + doPeriodo : ""].filter(Boolean).join(" · ");
   const temKm = m.km !== "" && m.km != null;
@@ -138,9 +140,12 @@ function cartaoMob(m, ref) {
     el("button", { type: "button", class: "largo", onclick: () => abrirFrota(m) }, "+ Adicionar frota"));
 }
 
-function datasDaFrota(f) {
+function datasDaFrota(m, f) {
   const chegou = f.situacao === "mobilizada" || f.situacao === "desmobilizada";
-  const viagem = periodo(f.deslocInicio, f.deslocFim);
+  // o deslocamento: a rota, se é própria da frota; as datas; o KM
+  const r = M.rotaDaFrota(m, f);
+  const viagem = [r.propria ? `${r.origem || "?"} → ${r.destino || "?"}` : "", periodo(f.deslocInicio, f.deslocFim),
+    r.km != null ? `${r.km.toLocaleString("pt-BR")} km` : ""].filter(Boolean).join(", ");
   return [
     viagem ? "deslocamento " + viagem : "",
     f.dataMobilizacao ? (chegou ? "mobilizada em " : "mobilização prevista ") + brCurto(f.dataMobilizacao) : "",
@@ -150,7 +155,7 @@ function datasDaFrota(f) {
 
 function linhaFrota(m, f, ref) {
   const atrasou = M.atrasada(f, ref);
-  const sub = [f.carga ? "Carga: " + f.carga : "", f.motorista, ...datasDaFrota(f)].filter(Boolean).join(" · ");
+  const sub = [f.carga ? "Carga: " + f.carga : "", f.motorista, ...datasDaFrota(m, f)].filter(Boolean).join(" · ");
   const prox = M.PROXIMO[f.situacao];
   return el("div", { class: "item m-" + (atrasou ? "atrasada" : f.situacao), dataset: { id: f.id }, onclick: () => abrirFrota(m, f) },
     el("i", { class: "ponto", "aria-hidden": "true" }),
@@ -185,6 +190,79 @@ function historico(m) {
     : null;
 }
 
+// ── origem, destino e KM ─────────────────────────────────────────────────────
+
+/** Origem, destino e o KM pela estrada: os campos e a conta, os mesmos na
+ *  mobilização e na frota. Com `herda` (a rota da mobilização), a frota pode
+ *  deixar origem e destino em branco: vale a rota da mobilização. */
+function camposDeRota(base, herda = null) {
+  const kmHerdado = herda && herda.km !== "" && herda.km != null ? Number(herda.km) : null;
+  const origem = entrada("origem", base.origem, { placeholder: herda?.origem || "Ex.: Mossoró, RN" });
+  const destino = entrada("destino", base.destino, { placeholder: herda?.destino || "Ex.: Alto do Rodrigues, RN" });
+  const km = entrada("km", base.km ?? "", { inputmode: "decimal", "aria-label": "KM",
+    placeholder: kmHerdado != null ? kmHerdado.toLocaleString("pt-BR") : "—" });
+  let kmAuto = !!base.kmAuto;
+  const estado = el("small", { class: "dica rota-estado" });
+  const mapa = el("a", { class: "rota-mapa", target: "_blank", rel: "noopener" }, "Ver a rota no mapa");
+  const deNovo = el("button", { type: "button", class: "mini", onclick: () => calcular() }, "Calcular de novo");
+  const herdando = () => !!herda && !origem.value.trim() && !destino.value.trim();
+  const qualRota = () => ({ o: origem.value.trim() || herda?.origem || "", d: destino.value.trim() || herda?.destino || "" });
+  const textoHerdado = () => herda && (herda.origem || herda.destino)
+    ? `Em branco, vale a da mobilização: ${herda.origem || "?"} → ${herda.destino || "?"}` +
+      (kmHerdado != null ? ` · ${kmHerdado.toLocaleString("pt-BR")} km` : "") + "."
+    : "";
+  const dizer = (texto, erro = false) => { estado.classList.toggle("erro-rota", erro); estado.textContent = texto; };
+  const verMapa = () => {
+    const { o, d } = qualRota();
+    mapa.hidden = !(o && d);
+    deNovo.hidden = !(o && d) || herdando();
+    if (o && d) mapa.href = linkMapa(o, d);
+  };
+
+  let pedido = 0, calculando = null;
+  function calcular() {
+    verMapa();
+    if (herdando()) {
+      // voltou a ficar em branco: vale a da mobilização, KM dela inclusive
+      pedido++;
+      km.value = "";
+      kmAuto = false;
+      dizer(textoHerdado());
+      return;
+    }
+    const { o, d } = qualRota();
+    if (!o || !d) return;
+    const meu = ++pedido;
+    dizer("Calculando a distância pela estrada…");
+    calculando = calcularKm(o, d).then(r => {
+      if (meu !== pedido) return;
+      km.value = String(r.km);
+      kmAuto = true;
+      dizer(`${r.origem} → ${r.destino}: ${r.km.toLocaleString("pt-BR")} km pela estrada` +
+        ` (ida e volta: ${(r.km * 2).toLocaleString("pt-BR")} km).`);
+    }).catch(e => {
+      if (meu !== pedido) return;
+      dizer(e instanceof ErroRota ? e.message : "Não deu para calcular agora (sem internet?). Digite o KM ou toque em Calcular de novo.", true);
+    }).finally(() => { if (meu === pedido) calculando = null; });
+  }
+  origem.addEventListener("change", calcular);
+  destino.addEventListener("change", calcular);
+  km.addEventListener("input", () => {
+    kmAuto = false;
+    dizer(km.value.trim() ? "Digitado à mão." : herdando() ? textoHerdado() : "");
+  });
+  if (base.km !== "" && base.km != null) dizer(kmAuto ? "Calculado pela estrada." : "Digitado à mão.");
+  else if (herdando()) dizer(textoHerdado());
+  verMapa();
+
+  return {
+    origem, destino, km,
+    linhaKm: el("div", {}, el("div", { class: "km-linha" }, km, el("span", { class: "km-un" }, "km"), deNovo, mapa), estado),
+    valores: () => ({ origem: origem.value, destino: destino.value, km: km.value, kmAuto }),
+    esperar: () => calculando,
+  };
+}
+
 // ── nova mobilização e editar ────────────────────────────────────────────────
 
 export function abrirMob(m = null) {
@@ -198,48 +276,7 @@ export function abrirMob(m = null) {
   const obs = el("textarea", { id: "f-obs", rows: 3, value: base.obs || "", placeholder: "Contato no cliente, exigências, documentos…" });
 
   // origem e destino: ao sair do campo, o KM se calcula pela estrada
-  const origem = entrada("origem", base.origem, { placeholder: "Ex.: Mossoró, RN" });
-  const destino = entrada("destino", base.destino, { placeholder: "Ex.: Alto do Rodrigues, RN" });
-  const km = entrada("km", base.km ?? "", { inputmode: "decimal", placeholder: "—", "aria-label": "KM total" });
-  let kmAuto = !!base.kmAuto;
-  const estadoRota = el("small", { class: "dica rota-estado" },
-    base.km !== "" && base.km != null ? (kmAuto ? "Calculado pela estrada." : "Digitado à mão.") : "");
-  const mapa = el("a", { class: "rota-mapa", target: "_blank", rel: "noopener" }, "Ver a rota no mapa");
-  const deNovo = el("button", { type: "button", class: "mini", onclick: () => calcular() }, "Calcular de novo");
-  const verMapa = () => {
-    const ok = origem.value.trim() && destino.value.trim();
-    mapa.hidden = deNovo.hidden = !ok;
-    if (ok) mapa.href = linkMapa(origem.value.trim(), destino.value.trim());
-  };
-  let pedido = 0, calculando = null;
-  function calcular() {
-    verMapa();
-    const o = origem.value.trim(), d = destino.value.trim();
-    if (!o || !d) return;
-    const meu = ++pedido;
-    estadoRota.classList.remove("erro-rota");
-    estadoRota.textContent = "Calculando a distância pela estrada…";
-    calculando = calcularKm(o, d).then(r => {
-      if (meu !== pedido) return;
-      km.value = String(r.km);
-      kmAuto = true;
-      estadoRota.textContent = `${r.origem} → ${r.destino}: ${r.km.toLocaleString("pt-BR")} km pela estrada` +
-        ` (ida e volta: ${(r.km * 2).toLocaleString("pt-BR")} km).`;
-    }).catch(e => {
-      if (meu !== pedido) return;
-      estadoRota.classList.add("erro-rota");
-      estadoRota.textContent = e instanceof ErroRota ? e.message
-        : "Não deu para calcular agora (sem internet?). Digite o KM ou toque em Calcular de novo.";
-    }).finally(() => { if (meu === pedido) calculando = null; });
-  }
-  origem.addEventListener("change", calcular);
-  destino.addEventListener("change", calcular);
-  km.addEventListener("input", () => {
-    kmAuto = false;
-    estadoRota.classList.remove("erro-rota");
-    estadoRota.textContent = km.value.trim() ? "Digitado à mão." : "";
-  });
-  verMapa();
+  const rota = camposDeRota(base);
 
   const form = el("form", { class: "form", novalidate: true, onsubmit: e => { e.preventDefault(); salvar(); } },
     campo("Nome *", nome, { nome: "nome", dica: "O contrato, o cliente ou a obra." }),
@@ -251,12 +288,10 @@ export function abrirMob(m = null) {
       campo("Nome ou código do projeto", projeto, { nome: "projeto" })),
     el("fieldset", { class: "grupo-form" }, el("legend", {}, "Deslocamento"),
       el("div", { class: "linha-2" },
-        campo("Origem", origem, { nome: "origem" }),
-        campo("Destino", destino, { nome: "destino" })),
-      campo("KM total (da origem ao destino)", el("div", {},
-        el("div", { class: "km-linha" }, km, el("span", { class: "km-un" }, "km"), deNovo, mapa),
-        estadoRota), { nome: "km" }),
-      el("p", { class: "dica" }, "O início e o fim previsto do deslocamento ficam em cada frota.")),
+        campo("Origem", rota.origem, { nome: "origem" }),
+        campo("Destino", rota.destino, { nome: "destino" })),
+      campo("KM total (da origem ao destino)", rota.linhaKm, { nome: "km" }),
+      el("p", { class: "dica" }, "Cada frota tem as datas do deslocamento e pode ter origem e destino próprios; em branco, vale esta rota.")),
     el("fieldset", { class: "grupo-form" }, el("legend", {}, "Período da mobilização"),
       el("div", { class: "linha-2" },
         campo("Início", inicio, { nome: "inicio" }),
@@ -270,10 +305,10 @@ export function abrirMob(m = null) {
     if (salvando) return;
     salvando = true;
     // a conta da estrada ainda em andamento: espera ela terminar
-    if (calculando) await calculando;
+    await rota.esperar();
     salvando = false;
-    const { limpo, erros } = M.conferirMob({ nome: nome.value, tipoMob: tipoMob.value, projeto: projeto.value, local: local.value, origem: origem.value,
-      destino: destino.value, km: km.value, kmAuto, inicio: inicio.value, fimPrevisto: fimPrevisto.value, obs: obs.value });
+    const { limpo, erros } = M.conferirMob({ nome: nome.value, tipoMob: tipoMob.value, projeto: projeto.value, local: local.value,
+      ...rota.valores(), inicio: inicio.value, fimPrevisto: fimPrevisto.value, obs: obs.value });
     if (!mostrarErros(form, erros)) return;
     if (m) {
       M.editarMob(m.id, limpo);
@@ -330,6 +365,8 @@ export function abrirFrota(m, f = null, preset = {}) {
   const deslocFim = entrada("deslocFim", base.deslocFim, { type: "date" });
   deslocInicio.addEventListener("change", () => { deslocFim.min = deslocInicio.value; });
   deslocFim.min = deslocInicio.value;
+  // a rota do deslocamento da frota; em branco, a da mobilização
+  const rota = camposDeRota(base, { origem: m.origem, destino: m.destino, km: m.km });
   // a frota com um tipo que saiu da lista continua com ele até escolher outro
   const tipos = !tipo || M.TIPOS.includes(tipo) ? M.TIPOS : [...M.TIPOS, tipo];
   const segTipo = segmentos(tipos.map(t => [t, M.TIPOS.includes(t) ? t : `${t} (tipo antigo)`]), tipo, v => { tipo = v; },
@@ -362,8 +399,10 @@ export function abrirFrota(m, f = null, preset = {}) {
       { rotulo: "Situação", classe: "chips" }), { nome: "situacao" }),
     el("div", { class: "linha-2" }, campoMob, campoDesmob),
     el("fieldset", { class: "grupo-form" }, el("legend", {}, "Deslocamento"),
-      m.origem || m.destino ? el("p", { class: "dica" }, `${m.origem || "?"} → ${m.destino || "?"}` +
-        (m.km !== "" && m.km != null ? ` · ${Number(m.km).toLocaleString("pt-BR")} km` : "")) : null,
+      el("div", { class: "linha-2" },
+        campo("Origem", rota.origem, { nome: "origem" }),
+        campo("Destino", rota.destino, { nome: "destino" })),
+      campo("KM (da origem ao destino)", rota.linhaKm, { nome: "km" }),
       el("div", { class: "linha-2" },
         campo("Início", deslocInicio, { nome: "deslocInicio" }),
         campo("Fim previsto", deslocFim, { nome: "deslocFim" }))),
@@ -374,10 +413,16 @@ export function abrirFrota(m, f = null, preset = {}) {
   // toque grava (pode ser troca de contrato)
   let avisada = "";
 
-  function salvar(outra = false) {
+  let salvando = false;
+  async function salvar(outra = false) {
+    if (salvando) return;
+    salvando = true;
+    // a conta da estrada ainda em andamento: espera ela terminar
+    await rota.esperar();
+    salvando = false;
     const { limpo, erros } = M.conferirFrota({ frota: frota.value, carga: carga.value, tipo, motorista: motorista.value,
       situacao, dataMobilizacao: dataMob.value, dataDesmobilizacao: dataDesmob.value,
-      deslocInicio: deslocInicio.value, deslocFim: deslocFim.value }, m, f?.id);
+      deslocInicio: deslocInicio.value, deslocFim: deslocFim.value, ...rota.valores() }, m, f?.id);
     if (!Object.keys(erros).length && limpo.frota !== f?.frota && avisada !== limpo.frota) {
       const em = M.emOutra(limpo.frota, m.id);
       if (em) {
@@ -396,7 +441,8 @@ export function abrirFrota(m, f = null, preset = {}) {
       redesenhar();
       avisar(`${limpo.frota} adicionada.`);
       abrirFrota(m, null, { situacao: limpo.situacao, dataMobilizacao: limpo.dataMobilizacao, dataDesmobilizacao: limpo.dataDesmobilizacao,
-        deslocInicio: limpo.deslocInicio, deslocFim: limpo.deslocFim });
+        deslocInicio: limpo.deslocInicio, deslocFim: limpo.deslocFim,
+        origem: limpo.origem, destino: limpo.destino, km: limpo.km, kmAuto: limpo.kmAuto });
       return;
     }
     pronto(`${limpo.frota} adicionada.`);
