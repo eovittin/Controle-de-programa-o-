@@ -4,11 +4,11 @@
 // tempo, busca a versão nova para a próxima vez. Mudou a lista de arquivos?
 // Acrescente aqui e suba a VERSAO.
 
-const VERSAO = "v17";
+const VERSAO = "v18";
 const ARQUIVOS = [
   "./", "index.html", "manifest.json", "logo.svg", "css/estilo.css",
   "js/app.js", "js/armazem.js", "js/excel.js", "js/kmvazio.js", "js/precos.js", "js/tela-kmvazio.js", "js/caixas.js", "js/comum.js", "js/dados.js", "js/estado.js", "js/mobilizacoes.js",
-  "js/planos.js", "js/rota.js", "js/tela-planos.js", "js/tela-mobilizacoes.js", "js/telas.js", "js/transferir.js", "js/ui.js", "js/util.js",
+  "js/planos.js", "js/rota.js", "js/tela-planos.js", "js/leitor-plano.js", "js/pdf.js", "js/letras.js", "js/fonte-cad.js", "js/tela-mobilizacoes.js", "js/telas.js", "js/transferir.js", "js/ui.js", "js/util.js",
 ];
 
 self.addEventListener("install", e => {

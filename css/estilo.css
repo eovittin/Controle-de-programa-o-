@@ -450,6 +450,28 @@ button.link-acao:hover { background: transparent; color: var(--marca-forte); }
 .otim-frase { font-size: 14px; margin-bottom: 10px; }
 .otimizacao .dica { margin-top: 10px; }
 
+/* ler o plano em PDF */
+.anexar-pdf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--azul-f); border-radius: 10px; padding: 10px 12px; }
+.anexar-pdf p { flex: 1 1 220px; font-size: 13.5px; color: var(--azul-txt); }
+.lendo { font-weight: 700; }
+.lendo::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px;
+  border: 2px solid var(--borda); border-top-color: var(--marca); border-radius: 50%; animation: girar .8s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+dialog#caixa:has(.form.lido) { width: min(900px, calc(100vw - 24px)); }
+.lido-resumo { font-size: 14px; }
+.lido-avisos { margin: 0; padding: 8px 12px 8px 28px; display: grid; gap: 4px; font-weight: 600; }
+.lido-rota h3 { font-size: 14.5px; font-weight: 750; margin: 6px 0 4px; }
+.lido-rota h3 small { font-weight: 600; color: var(--fraco); font-size: 12.5px; }
+.tabela-lida { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.tabela-lida th { font-size: 11px; font-weight: 700; color: var(--fraco); text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--borda); }
+.tabela-lida td { padding: 6px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+.tabela-lida td.n { width: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tabela-lida td:nth-child(2) { width: 34%; }
+.tabela-lida .numero { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tabela-lida .carga-txt { -webkit-line-clamp: unset; line-clamp: unset; display: table-cell; }
+.tabela-lida .tipo-chip { display: table; }
+
 /* ── Dados ──────────────────────────────────────────────────────────────── */
 .dados { display: grid; gap: 14px; max-width: 760px; }
 .dados p + p { margin-top: 8px; }
@@ -594,6 +616,13 @@ dialog#caixa::backdrop { background: rgba(15, 20, 35, .45); }
   .mob-cab { flex-wrap: wrap; }
 
   /* o plano: cada carreta vira um bloco, com o rótulo de cada número */
+  .tabela-lida, .tabela-lida tbody { display: block; }
+  .tabela-lida thead { display: none; }
+  dialog#caixa:has(.form.lido) { width: 100vw; }
+  .tabela-lida tr { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 4px 10px; padding: 8px 2px; border-bottom: 1px solid var(--linha); }
+  .tabela-lida td { padding: 0; border: 0; width: auto !important; }
+  .tabela-lida td.numero { grid-column: 3; grid-row: 1; font-weight: 700; }
+  .tabela-lida td.carga-txt { grid-column: 2 / -1; display: block; }
   .plano-tabela, .plano-tabela tbody, .plano-tabela tfoot { display: block; width: 100%; min-width: 0; }
   .plano-tabela thead { display: none; }
   .plano-tabela tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; padding: 12px 6px; border-bottom: 1px solid var(--linha); }

@@ -231,6 +231,17 @@ O plano de mobilização que vem da engenharia (as carretas com os acessórios
 do guindaste) e a **otimização de carga**: diminuir a quantidade de
 carretas e transformar isso em valor.
 
+- **Anexar PDF do plano** (no *Novo plano*): o site lê o PDF que sai do
+  AutoCAD e monta o plano sozinho — cada carreta com o número, o conjunto
+  transportador (*CONJ. TRANSP.*), os itens da carga com o peso, o **peso
+  total da carga**, e a origem e o destino do carimbo da folha; e, do
+  carimbo, o número do projeto, o equipamento, o cliente, a obra e a data.
+  Antes de criar, mostra tudo separado por rota para conferir, com avisos
+  (ex.: a soma dos itens não bate com o peso total do PDF — fica o total).
+  O PDF é lido **no próprio navegador**: não é enviado para lugar nenhum.
+  No AutoCAD o texto sai desenhado em riscos (fonte *romans*), então o site
+  reconhece as letras pelo desenho (`js/letras.js`); um PDF de outro jeito
+  é cadastrado à mão.
 - **Novo plano**: o nome ou número do plano, o equipamento, o cliente, a
   obra e a data. Depois, as **carretas**: o número, o **conjunto
   transportador** (ex.: *Cavalo mecânico + carga seca 12m 3 eixos*), a
@@ -329,7 +340,11 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/tela-kmvazio.js` | a tela do Controle de KM vazio |
 | `js/tela-mobilizacoes.js` | a tela Mobilizações e as caixas de mobilização e de frota |
 | `js/planos.js` | os planos de mobilização: carretas, rotas, o valor de cada carreta, a otimização, backup e planilha |
-| `js/tela-planos.js` | a tela Plano de mobilização e as caixas de plano e de carreta |
+| `js/tela-planos.js` | a tela Plano de mobilização e as caixas de plano e de carreta (e anexar o PDF) |
+| `js/leitor-plano.js` | lê o plano em PDF: as carretas, as rotas e o carimbo, a partir do texto das folhas |
+| `js/pdf.js` | abre o PDF no navegador (sem biblioteca) e tira o desenho de cada folha em linhas |
+| `js/letras.js` | junta os riscos em letras e linhas de texto e reconhece cada letra |
+| `js/fonte-cad.js` | o desenho das letras da fonte *romans* do AutoCAD (com a Hershey Simplex) |
 | `js/caixas.js` | as caixas: nova/editar, ficha, concluir, cancelar, confirmar |
 | `js/comum.js` | o que as telas dividem: filtros e a linha de um item |
 | `js/estado.js` | o que a tela está mostrando (mês, dia, filtros) |

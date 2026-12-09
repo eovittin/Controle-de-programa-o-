@@ -59,11 +59,120 @@ export const planos = {
 function boasVindas() {
   return el("div", { class: "cartao boas-vindas" },
     el("h2", {}, "Nenhum plano de mobilização ainda"),
-    el("p", {}, "Cadastre o plano que veio da engenharia: cada carreta com o conjunto transportador, a carga, a origem e o destino. " +
+    el("p", {}, "Anexe o PDF do plano que veio da engenharia: o site lê as carretas (o conjunto transportador, a carga, o peso, " +
+      "a origem e o destino) e separa por rota. Ou cadastre à mão. " +
       "O site calcula o KM pela estrada e o valor de cada carreta: o R$/km do conjunto (da Tabela de preços) × o KM."),
     el("p", {}, "Depois, na otimização de carga, tire carretas do plano juntando a carga delas em outras da mesma rota: " +
       "o valor das que saem vira a economia."),
-    el("button", { type: "button", class: "primario", onclick: () => abrirPlano() }, "+ Novo plano"));
+    el("div", { class: "botoes" },
+      el("button", { type: "button", class: "primario", onclick: escolherPdf }, "Anexar PDF do plano"),
+      el("button", { type: "button", onclick: () => abrirPlano() }, "+ Novo plano à mão")));
+}
+
+// ── ler o plano em PDF ───────────────────────────────────────────────────────
+
+// o campo de arquivo, um só para a tela
+const arquivoPdf = el("input", { type: "file", accept: ".pdf,application/pdf", hidden: true, "aria-hidden": "true" });
+document.body.append(arquivoPdf);
+arquivoPdf.addEventListener("change", () => {
+  const f = arquivoPdf.files[0];
+  arquivoPdf.value = "";
+  if (f) lerPdf(f);
+});
+const escolherPdf = () => arquivoPdf.click();
+
+const NAO_LEU = "Este leitor conhece os planos desenhados no AutoCAD (a tabela de cada carreta com \"CONJ. TRANSP.:\", os itens " +
+  "e o \"PESO TOTAL DA CARGA\", e a origem e o destino no carimbo). Se o PDF for de outro jeito, cadastre o plano à mão.";
+
+async function lerPdf(f) {
+  const estado = el("p", { class: "lendo", role: "status" }, "Abrindo o PDF…");
+  const caixaAberta = () => estado.isConnected && document.getElementById("caixa").open;
+  abrir("Lendo o plano em PDF", el("div", { class: "form" },
+    el("p", { class: "quebra" }, el("b", {}, f.name)),
+    estado,
+    el("p", { class: "dica" }, "O arquivo é lido aqui no navegador: não sai do seu aparelho.")),
+    [el("span", { class: "vao" }), el("button", { type: "button", onclick: fechar }, "Cancelar")]);
+  try {
+    if (f.size > 80e6) throw new Error("grande");
+    const { lerPlanoPdf } = await import("./leitor-plano.js");
+    const r = await lerPlanoPdf(new Uint8Array(await f.arrayBuffer()), f.name,
+      (i, n) => { estado.textContent = `Lendo a página ${i} de ${n}…`; });
+    if (caixaAberta()) conferirLido(r, f.name);
+  } catch (e) {
+    if (!caixaAberta()) return;
+    const msg = e?.message === "grande" ? "O PDF é grande demais (mais de 80 MB)."
+      : e?.name === "ErroPdf" ? e.message : "Não deu para abrir esse arquivo. É o PDF do plano?";
+    naoLeu(msg);
+  }
+}
+
+function naoLeu(msg) {
+  abrir("Não deu para ler o plano", el("div", { class: "form" }, el("p", {}, msg), el("p", { class: "dica" }, NAO_LEU)), [
+    el("span", { class: "vao" }),
+    el("button", { type: "button", onclick: fechar }, "Fechar"),
+    el("button", { type: "button", class: "primario", onclick: () => abrirPlano() }, "Cadastrar à mão"),
+  ]);
+}
+
+/** O que foi lido, para conferir antes de criar o plano. */
+function conferirLido(r, nomeArquivo) {
+  if (!r.carretas.length) {
+    return naoLeu(`Li ${plural(r.paginas, "página", "páginas")} de "${nomeArquivo}", mas não achei as carretas.`);
+  }
+  const b = r.plano;
+  const nome = entrada("pl-nome", b.nome, { maxlength: 120 });
+  const equipamento = entrada("pl-equip", b.equipamento, { maxlength: 120 });
+  const cliente = entrada("pl-cliente", b.cliente, { maxlength: 120 });
+  const obra = entrada("pl-obra", b.obra, { maxlength: 160 });
+  const data = entrada("pl-data", b.data, { type: "date" });
+  const obs = el("textarea", { id: "f-pl-obs", rows: 2, value: b.obs || "" });
+  const porRota = new Map();
+  for (const c of r.carretas) {
+    const k = PL.chaveRota(c.origem, c.destino);
+    if (!porRota.has(k)) porRota.set(k, { origem: c.origem, destino: c.destino, carretas: [] });
+    porRota.get(k).carretas.push(c);
+  }
+  const pesoTotal = r.carretas.reduce((s, c) => s + (c.peso || 0), 0);
+  const form = el("form", { class: "form lido", novalidate: true, onsubmit: e => { e.preventDefault(); criar(); } },
+    el("p", { class: "lido-resumo" }, `Li ${plural(r.carretas.length, "carreta", "carretas")} em ${plural(r.paginas, "página", "páginas")} ` +
+      `(${PL.peso(pesoTotal)} t de carga, ${plural(porRota.size, "rota", "rotas")}). Confira e crie o plano: ` +
+      "dá para corrigir qualquer carreta depois, no próprio plano."),
+    r.avisos.length ? el("ul", { class: "aviso-atraso lido-avisos" }, r.avisos.map(a => el("li", {}, a))) : null,
+    campo("Plano (nome ou número)", nome, { nome: "nome" }),
+    el("div", { class: "linha-2" }, campo("Equipamento", equipamento, { nome: "equipamento" }), campo("Cliente", cliente, { nome: "cliente" })),
+    el("div", { class: "linha-2" }, campo("Obra", obra, { nome: "obra" }), campo("Data", data, { nome: "data" })),
+    campo("Observação", obs, { nome: "obs" }),
+    [...porRota.values()].map(rota => el("section", { class: "lido-rota" },
+      el("h3", {}, `${rota.origem || "(sem origem)"} → ${rota.destino || "(sem destino)"}`,
+        el("small", {}, ` · ${plural(rota.carretas.length, "carreta", "carretas")}`)),
+      el("table", { class: "tabela-lida" },
+        el("thead", {}, el("tr", {}, el("th", {}, "Nº"), el("th", {}, "Conjunto"), el("th", {}, "Carga"), el("th", { class: "numero" }, "Peso"))),
+        el("tbody", {}, rota.carretas.map(c => {
+          const tipo = PL.tipoDoConjunto(c.conjunto);
+          return el("tr", {},
+            el("td", { class: "n" }, n2(c.numero)),
+            el("td", {}, el("span", { class: "conj-txt" }, c.conjunto || "—"),
+              tipo ? el("span", { class: "tipo-chip" }, porKm(tipo)) : el("span", { class: "tipo-chip falta" }, "sem tipo na Tabela de preços")),
+            el("td", { class: "carga-txt" }, c.carga || "—"),
+            el("td", { class: "numero" }, c.peso == null ? "—" : `${PL.peso(c.peso)} t`));
+        }))))),
+    el("button", { type: "submit", hidden: true }));
+  function criar() {
+    const dados = { nome: nome.value, equipamento: equipamento.value, cliente: cliente.value, obra: obra.value, data: data.value, obs: obs.value };
+    if (!mostrarErros(form, PL.conferirPlano(dados).erros)) return;
+    const novo = PL.criarPlano(dados);
+    for (const c of r.carretas) {
+      PL.novaCarreta(novo.id, { numero: c.numero, conjunto: c.conjunto, tipo: "", origem: c.origem, destino: c.destino, carga: c.carga, peso: c.peso });
+    }
+    ui.plano = novo.id;
+    pronto(`Plano criado com ${plural(r.carretas.length, "carreta", "carretas")} do PDF. O KM de cada rota é calculado pela estrada agora.`);
+  }
+  abrir("Conferir o plano lido do PDF", form, [
+    el("button", { type: "button", class: "link-acao", onclick: escolherPdf }, "Outro PDF"),
+    el("span", { class: "vao" }),
+    el("button", { type: "button", onclick: fechar }, "Cancelar"),
+    el("button", { type: "button", class: "primario", onclick: criar }, `Criar o plano (${plural(r.carretas.length, "carreta", "carretas")})`),
+  ]);
 }
 
 // ── o KM das rotas, calculado sozinho ────────────────────────────────────────
@@ -280,6 +389,9 @@ function abrirPlano(plano = null) {
   const data = entrada("pl-data", b.data, { type: "date" });
   const obs = el("textarea", { id: "f-pl-obs", rows: 2, value: b.obs || "" });
   const form = el("form", { class: "form", novalidate: true, onsubmit: e => { e.preventDefault(); salvar(); } },
+    plano ? null : el("div", { class: "anexar-pdf" },
+      el("p", {}, el("b", {}, "Tem o plano em PDF?"), " Anexe e o site monta as carretas sozinho, separadas por rota."),
+      el("button", { type: "button", class: "primario", onclick: escolherPdf }, "Anexar PDF do plano")),
     campo("Plano (nome ou número)", nome, { nome: "nome" }),
     el("div", { class: "linha-2" }, campo("Equipamento", equipamento, { nome: "equipamento" }), campo("Cliente", cliente, { nome: "cliente" })),
     el("div", { class: "linha-2" }, campo("Obra", obra, { nome: "obra" }), campo("Data", data, { nome: "data" })),
