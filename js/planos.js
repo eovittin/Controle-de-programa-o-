@@ -10,7 +10,7 @@
 // plano otimizado: o valor dela é a economia.
 
 import { banco, gravar } from "./armazem.js";
-import { novoId, semAcento, texto, ehData } from "./util.js";
+import { novoId, semAcento, texto, ehData, normalizaFrota } from "./util.js";
 import * as P from "./precos.js";
 
 /** Sugestões para o campo "Conjunto transportador". */
@@ -273,6 +273,7 @@ export function conferirCarreta(plano, dados, id = null) {
   const codigo = c => { const t = texto(c, 30); return t && P.acharTipo(t) ? P.acharTipo(t).codigo : ""; };
   const limpo = {
     numero: Number.isInteger(numero) && numero >= 1 && numero <= 999 ? numero : null,
+    frota: normalizaFrota(dados.frota),
     conjunto: texto(dados.conjunto, 120),
     tipo: codigo(dados.tipo),
     origem: texto(dados.origem, 120),
@@ -344,6 +345,17 @@ export function devolverCarreta({ planoId, carreta, pos, apontavam }) {
 }
 
 /** Os lugares já escritos nos planos, para sugerir. */
+/** As frotas já digitadas no site (planos, mobilizações e programação), as
+ *  mais usadas primeiro. */
+export function frotas() {
+  const conta = new Map();
+  const somar = f => { if (f) conta.set(f, (conta.get(f) || 0) + 1); };
+  for (const p of banco.planos) for (const c of p.carretas) somar(c.frota);
+  for (const m of banco.mobilizacoes) for (const f of m.frotas || []) somar(f.frota);
+  for (const it of banco.itens) somar(it.frota);
+  return [...conta].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR", { numeric: true })).map(([v]) => v).slice(0, 60);
+}
+
 export const lugares = () => [...new Set(banco.planos.flatMap(p => p.carretas.flatMap(c => [c.origem, c.destino])).filter(Boolean))]
   .sort((a, b) => a.localeCompare(b, "pt-BR"));
 
@@ -407,19 +419,19 @@ export function receber(lista, substituir) {
 export function planilha(plano) {
   const k = contas(plano);
   const dinheiro = n => n == null ? "" : P.comoCelula(n);
-  const colunas = ["Nº", "Origem", "Destino", "KM", "Conjunto transportador", "Tipo", "R$/km", "Carga", "Peso (t)",
+  const colunas = ["Nº", "Frota", "Origem", "Destino", "KM", "Conjunto transportador", "Tipo", "R$/km", "Carga", "Peso (t)",
     "Valor (R$)", "No plano otimizado", "Tipo otimizado", "Valor otimizado (R$)", "Economia (R$)"];
   const linhas = rotas(plano).flatMap(r => r.carretas).map(c => {
     const l = k.linhas.get(c.id);
     const alvo = c.sai ? destinoFinal(plano, c) : null;
     const otim = c.sai ? (alvo ? `Sai: carga vai para a ${numeroDaCarreta(alvo.numero)}` : "Sai do plano")
       : l.recebe.length ? `Fica e recebe a carga da ${l.recebe.map(x => numeroDaCarreta(x.numero)).join(", ")}` : "Fica";
-    return [String(c.numero), c.origem, c.destino, l.km == null ? "" : P.comoCelula(l.km).replace(/,00$/, ""), c.conjunto,
+    return [String(c.numero), c.frota, c.origem, c.destino, l.km == null ? "" : P.comoCelula(l.km).replace(/,00$/, ""), c.conjunto,
       nomeDoTipo(l.tipo), dinheiro(l.tipo?.valorKm), c.carga, c.peso == null ? "" : peso(c.peso),
       dinheiro(l.valor), otim, c.sai ? "" : nomeDoTipo(l.tipoOt), dinheiro(l.valorOtim), dinheiro(l.economia)];
   });
   const t = k.total;
-  linhas.push(["Total", "", "", "", `${t.n} carretas`, "", "", "", peso(t.peso), dinheiro(t.valor),
+  linhas.push(["Total", "", "", "", "", `${t.n} carretas`, "", "", "", peso(t.peso), dinheiro(t.valor),
     `${t.ficam} carretas`, "", dinheiro(t.valorOtim), dinheiro(t.economia)]);
   return { colunas, linhas };
 }

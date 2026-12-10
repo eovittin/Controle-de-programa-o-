@@ -243,8 +243,10 @@ carretas e transformar isso em valor.
   reconhece as letras pelo desenho (`js/letras.js`); um PDF de outro jeito
   é cadastrado à mão.
 - **Novo plano**: o nome ou número do plano, o equipamento, o cliente, a
-  obra e a data. Depois, as **carretas**: o número, o **conjunto
-  transportador** (ex.: *Cavalo mecânico + carga seca 12m 3 eixos*), a
+  obra e a data. Depois, as **carretas**: o número, a **frota** (o mesmo
+  jeito das outras telas: *617* vira *F-617*; o site sugere as frotas já
+  digitadas e avisa se a mesma frota já está em outra carreta do plano), o
+  **conjunto transportador** (ex.: *Cavalo mecânico + carga seca 12m 3 eixos*), a
   **origem** e o **destino**, a **carga** (um item por linha) e o **peso**.
   A carreta nova já vem com o conjunto e a rota da anterior, e **Salvar e
   adicionar outra** emenda uma na outra.
@@ -275,8 +277,8 @@ carretas e transformar isso em valor.
   otimizado** e a **economia** (em R$ e %). Embaixo, o resumo do que mudou,
   carreta por carreta.
 - **Duplicar** copia o plano para testar outra otimização sem perder a de
-  agora. **Baixar Excel** dá um .xlsx com cada carreta, o valor original e o
-  otimizado lado a lado, e o total.
+  agora. **Baixar Excel** dá um .xlsx com cada carreta (com a frota), o valor
+  original e o otimizado lado a lado, e o total.
 - Os planos ficam no navegador como o resto, vão no backup e no **Enviar
   para outro aparelho**. Um link que só traz um plano abre direto nele.
 

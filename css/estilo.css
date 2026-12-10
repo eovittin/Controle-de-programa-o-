@@ -424,6 +424,8 @@ button.link-acao:hover { background: transparent; color: var(--marca-forte); }
 .plano-tabela .numero small { display: block; font-size: 11.5px; color: var(--fraco); }
 .plano-tabela .numero small.recebe { white-space: normal; min-width: 110px; }
 .plano-tabela td.n { width: 44px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.plano-tabela td.n small.frota { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; color: var(--fraco); white-space: nowrap; }
+.campo-frota { display: grid; gap: 4px; align-content: start; }
 .plano-tabela td.conjunto { width: 22%; }
 .plano-tabela td.carga { min-width: 230px; }
 .plano-tabela .conj-txt { display: block; overflow-wrap: anywhere; }

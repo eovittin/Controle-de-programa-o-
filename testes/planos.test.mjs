@@ -234,6 +234,28 @@ test("a planilha do plano: cada carreta, o otimizado ao lado e o total", () => {
   assert.equal(linhas.at(-1)[col("No plano otimizado")], "3 carretas");
 });
 
+test("a frota da carreta: como no resto do site, vai na planilha, no backup e nas sugestões", () => {
+  const { p, a, b } = planoDeExemplo();
+  PL.editarCarreta(p.id, a.id, { ...a, frota: "617" });
+  PL.editarCarreta(p.id, b.id, { ...b, frota: " cav 12 " });
+  const plano = PL.achar(p.id);
+  assert.equal(PL.achar(p.id).carretas[0].frota, "F-617", "só o número vira F-617, como na programação");
+  assert.equal(plano.carretas[1].frota, "CAV 12");
+  assert.equal(plano.carretas[2].frota, "", "sem frota continua vazio");
+  const { colunas, linhas } = PL.planilha(plano);
+  assert.equal(colunas[1], "Frota");
+  assert.equal(linhas[0][1], "F-617");
+  assert.equal(colunas.length, linhas.at(-1).length);
+  // o backup leva e traz; o backup antigo (sem frota) entra com a frota vazia
+  const copia = JSON.parse(JSON.stringify(banco.planos));
+  delete copia[0].carretas[1].frota;
+  PL.receber(copia, true);
+  assert.deepEqual(PL.achar(p.id).carretas.map(c => c.frota), ["F-617", "", "", ""]);
+  // as sugestões juntam as frotas do plano e as das outras telas
+  D.criar(D.conferir({ frota: "700", categoria: "outro", atividade: "Revisão", data: "2026-12-10" }).limpo);
+  assert.deepEqual(PL.frotas(), ["F-617", "F-700"]);
+});
+
 test("a tabela de preços editada muda o valor do plano", () => {
   const { p, a } = planoDeExemplo();
   PL.definirKm(p.id, PL.chaveRota(MOS, NAT), 100);

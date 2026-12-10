@@ -4,7 +4,7 @@
 // carretas do plano juntando a carga em outra da mesma rota — com a
 // economia em R$.
 
-import { el, hoje, brData, plural } from "./util.js";
+import { el, hoje, brData, plural, normalizaFrota } from "./util.js";
 import * as PL from "./planos.js";
 import * as P from "./precos.js";
 import { ui, redesenhar, redesenharCorpo } from "./estado.js";
@@ -306,7 +306,7 @@ function linhaCarreta(plano, c, k) {
     : l.trocou ? [el("s", {}, reais(l.valor)), el("small", { class: "troca" }, `${l.tipoOt ? PL.nomeDoTipo(l.tipoOt) : "?"}: ${reais(l.valorOtim)}`)]
     : [reais(l.valor), el("small", {}, `${kmTexto(l.km)} km × ${reais(l.tipo.valorKm)}`)];
   return el("tr", { class: c.sai ? "sai" : l.recebe.length ? "recebe" : "", dataset: { id: c.id } },
-    el("td", { class: "n" }, n2(c.numero)),
+    el("td", { class: "n" }, n2(c.numero), c.frota ? el("small", { class: "frota", title: "Frota" }, c.frota) : null),
     el("td", { class: "conjunto" }, el("span", { class: "conj-txt" }, c.conjunto || "—"), tipo),
     el("td", { class: "carga" }, c.carga ? el("span", { class: "carga-txt", title: c.carga }, c.carga) : el("span", { class: "vazio" }, "—")),
     el("td", { class: "numero", dataset: { rotulo: "Peso (t)" } }, el("div", {}, pesoCel)),
@@ -446,6 +446,16 @@ function abrirCarreta(plano, c = null, padrao = {}) {
   const b = c || { numero: PL.proximoNumero(plano), conjunto: ultima?.conjunto || "", origem: ultima?.origem || "",
     destino: ultima?.destino || "", ...padrao };
   const numeroCampo = entrada("cr-num", String(b.numero ?? ""), { inputmode: "numeric", maxlength: 3 });
+  const frota = entrada("cr-frota", b.frota, { list: "cr-frotas", placeholder: "Ex.: 617 ou F-617", maxlength: 30 });
+  const frotaInfo = el("small", { class: "dica" });
+  // a mesma frota em outra carreta deste plano: só avisa (ela pode fazer duas viagens)
+  function verFrota() {
+    const f = normalizaFrota(frota.value);
+    const outras = f ? plano.carretas.filter(x => x.id !== c?.id && x.frota === f) : [];
+    frotaInfo.textContent = outras.length ? `A ${f} também está na carreta ${outras.map(x => n2(x.numero)).join(", ")}.` : "";
+  }
+  frota.addEventListener("input", verFrota);
+  verFrota();
   const pesoCampo = entrada("cr-peso", b.peso != null ? PL.peso(b.peso) : "", { inputmode: "decimal", placeholder: "Ex.: 29,75" });
   const conjunto = entrada("cr-conj", b.conjunto, { list: "cr-conjuntos", placeholder: "Ex.: Cavalo mecânico + carga seca 12m 3 eixos",
     autofocus: !b.conjunto, maxlength: 120 });
@@ -499,8 +509,10 @@ function abrirCarreta(plano, c = null, padrao = {}) {
   const form = el("form", { class: "form", novalidate: true, onsubmit: e => { e.preventDefault(); salvar(); } },
     lista("cr-conjuntos", PL.CONJUNTOS),
     lista("cr-lugares", PL.lugares()),
+    lista("cr-frotas", PL.frotas()),
     el("div", { class: "linha-2" },
       campo("Nº da carreta", numeroCampo, { nome: "numero" }),
+      el("div", { class: "campo-frota" }, campo("Frota", frota, { nome: "frota" }), frotaInfo),
       campo("Peso da carga (t)", pesoCampo, { nome: "peso" })),
     campo("Conjunto transportador", conjunto, { nome: "conjunto" }),
     campo("Tipo na tabela de preços (o R$/km)", tipo, { nome: "tipo" }),
@@ -515,7 +527,7 @@ function abrirCarreta(plano, c = null, padrao = {}) {
     el("button", { type: "submit", hidden: true }));
 
   const dados = () => ({
-    numero: numeroCampo.value, peso: pesoCampo.value, conjunto: conjunto.value, tipo: tipo.value,
+    numero: numeroCampo.value, frota: frota.value, peso: pesoCampo.value, conjunto: conjunto.value, tipo: tipo.value,
     origem: origem.value, destino: destino.value, carga: carga.value,
     sai: otim.value.startsWith("sai"), vaiPara: otim.value.split(":")[1] || "", tipoOtim: tipoOtim.value,
   });
