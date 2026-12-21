@@ -1,6 +1,6 @@
 // O começo de tudo: carrega os dados, escolhe a tela pelo endereço (#/agenda,
-// #/semana, #/lista, #/mobilizacoes, #/kmvazio, #/dados, #/planos) e cuida do
-// tema e do menu.
+// #/semana, #/lista, #/mobilizacoes, #/kmvazio, #/dados, #/planos, #/mensal) e
+// cuida do tema e do menu.
 
 import { el, hoje } from "./util.js";
 import * as D from "./dados.js";
@@ -10,15 +10,17 @@ import * as M from "./mobilizacoes.js";
 import { mobilizacoes } from "./tela-mobilizacoes.js";
 import { kmvazio } from "./tela-kmvazio.js";
 import { planos } from "./tela-planos.js";
+import { mensal } from "./tela-mensal.js";
 import { abrirFormulario, fechar } from "./caixas.js";
 import { receber } from "./transferir.js";
 import { avisar } from "./ui.js";
 
-const TELAS = { agenda: T.agenda, semana: T.semana, lista: T.lista, mobilizacoes, kmvazio, dados: T.dados, planos };
+const TELAS = { agenda: T.agenda, semana: T.semana, lista: T.lista, mobilizacoes, kmvazio, dados: T.dados, planos, mensal };
 const CHAVE_TEMA = "programacao-operacao:tema";
 
 /** O "+ Nova" do topo cria o que é da tela: na Mobilizações, uma
- *  mobilização; no Plano de mobilização, um plano; no resto, uma programação. */
+ *  mobilização; no Plano de mobilização, um plano; na Programação mensal, um
+ *  bem; no resto, uma programação. */
 const NOVA_PROGRAMACAO = {
   rotulo: "Nova",
   acao: () => abrirFormulario(null, { data: ui.vista === "agenda" ? ui.dia : hoje() }),

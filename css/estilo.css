@@ -31,6 +31,8 @@
   --verde: #16a34a;    --verde-txt: #166534;    --verde-f: #e3f6e8;
   --laranja: #ea580c;  --laranja-txt: #9a3412;  --laranja-f: #ffedd5;
   --cinza: #98a2b3;    --cinza-txt: #475467;    --cinza-f: #eef1f6;
+  --ardosia: #64748b;  --ardosia-txt: #334155;  --ardosia-f: #e2e8f0;
+  --rosa: #db2777;     --rosa-txt: #9d174d;     --rosa-f: #fce7f3;
 
   --menu: 240px;
   color-scheme: light;
@@ -59,6 +61,8 @@
   --verde: #4ade80;    --verde-txt: #8fe0a8;    --verde-f: #15301e;
   --laranja: #fb923c;  --laranja-txt: #ffb38a;  --laranja-f: #3a2417;
   --cinza: #7e879c;    --cinza-txt: #c3c7d4;    --cinza-f: #262b38;
+  --ardosia: #94a3b8;  --ardosia-txt: #cbd5e1;  --ardosia-f: #273244;
+  --rosa: #f472b6;     --rosa-txt: #f9a8d4;     --rosa-f: #3b1a2d;
   color-scheme: dark;
 }
 
@@ -75,6 +79,10 @@
 .m-mobilizada { --p: var(--verde); --c: var(--verde-txt); --f: var(--verde-f); }
 .m-desmobilizada { --p: var(--cinza); --c: var(--cinza-txt); --f: var(--cinza-f); }
 .m-atrasada { --p: var(--vermelho); --c: var(--vermelho-txt); --f: var(--vermelho-f); }
+/* no quadro da Programação mensal: a mobilização (que dura semanas, em cinza
+   azulado, por baixo de tudo) e o plano de mobilização */
+.e-mob { --p: var(--ardosia); --c: var(--ardosia-txt); --f: var(--ardosia-f); }
+.e-plano { --p: var(--rosa); --c: var(--rosa-txt); --f: var(--rosa-f); }
 
 /* ── base ───────────────────────────────────────────────────────────────── */
 * { box-sizing: border-box; }
@@ -544,6 +552,60 @@ dialog#caixa::backdrop { background: rgba(15, 20, 35, .45); }
 .historico li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 6px 0; border-top: 1px solid var(--linha); font-size: 12.5px; }
 .historico time { color: var(--fraco); font-variant-numeric: tabular-nums; }
 
+/* ── Programação mensal: um bem por linha, um quadradinho por dia ──────────── */
+.mensal { display: flex; flex-direction: column; gap: 16px; }
+.nums-mensal { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mensal-cartao { padding: 0; overflow: hidden; }
+.mensal-cartao .rolagem { margin: 0; padding: 0; }
+.mensal-vazio { padding: 16px; }
+.mensal-tabela { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
+.mensal-tabela th, .mensal-tabela td { border-bottom: 1px solid var(--linha); background: var(--papel); }
+.mensal-tabela thead th { font-size: 11px; font-weight: 700; color: var(--fraco); padding: 8px 6px; text-align: left; white-space: nowrap; border-bottom-color: var(--borda); }
+.mensal-tabela .fixa { position: sticky; left: 0; z-index: 1; min-width: 78px; padding: 6px 10px 6px 14px; text-align: left; border-right: 1px solid var(--linha); }
+.mensal-tabela tbody .fixa b { display: block; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--texto); }
+.mensal-tabela tbody small { display: block; font-size: 11px; font-weight: 600; color: var(--fraco); white-space: nowrap; }
+.mensal-tabela .info { min-width: 150px; max-width: 180px; padding: 6px 10px; }
+.mensal-tabela .modelo { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mensal-tabela small.falta { font-weight: 500; font-style: italic; color: var(--muito-fraco); }
+.mensal-tabela .d { width: 24px; min-width: 24px; padding: 0 1px; text-align: center; }
+.mensal-tabela thead .d { padding: 6px 0; font-variant-numeric: tabular-nums; }
+.mensal-tabela thead .d span { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; }
+.mensal-tabela thead .d small { display: block; font-size: 9.5px; font-weight: 600; color: var(--muito-fraco); }
+.mensal-tabela thead .d.hoje span { background: var(--marca); color: #fff; }
+.mensal-tabela .d.fds { background: var(--papel2); }
+.mensal-tabela tbody .d.hoje { background: var(--marca-clara); }
+.mensal-tabela .marca {
+  display: grid; place-items: center; height: 22px; border-radius: 5px; background: var(--p);
+  color: #fff; font-size: 10.5px; font-weight: 800; font-style: normal;
+}
+:root[data-tema="escuro"] .mensal-tabela .marca { color: var(--fundo); }
+.mensal-tabela .qtd { min-width: 58px; padding: 8px 10px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mensal-tabela tbody tr { cursor: pointer; }
+.mensal-tabela tbody tr:hover > * { background: var(--marca-clara); }
+.mensal-tabela tbody tr:hover .fixa b { color: var(--marca); }
+.mensal-tabela tbody tr:focus-visible { outline: 2px solid var(--marca); outline-offset: -2px; }
+.mensal-tabela tbody tr:last-child > * { border-bottom: 0; }
+.mensal-cartao .legenda { border-top: 1px solid var(--linha); }
+.mensal-pe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--linha); }
+.mensal-pe .dica { font-size: 12.5px; color: var(--fraco); }
+/* no computador, o quadro rola dentro do cartão: os dias e o bem ficam à vista */
+@media (min-width: 861px) {
+  .mensal-cartao .rolagem { max-height: calc(100vh - 140px); overflow: auto; }
+  .mensal-tabela thead th { position: sticky; top: 0; z-index: 2; }
+  .mensal-tabela thead .fixa { z-index: 3; }
+}
+.fora-cadastro p { font-size: 13px; color: var(--fraco); }
+.maiusculas { text-transform: uppercase; }
+.ficha-mes { display: flex; align-items: center; gap: 4px; margin: 18px 0 4px; padding-top: 14px; border-top: 1px solid var(--linha); }
+.ficha-mes b { font-size: 15px; font-weight: 750; min-width: 130px; text-align: center; }
+.ficha-secao { margin-top: 12px; }
+.ficha-secao h3 { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 750; text-transform: uppercase; letter-spacing: .07em; color: var(--fraco); margin-bottom: 6px; }
+.ficha-secao .item-tit b { font-weight: 800; }
+textarea.colar { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; white-space: pre; overflow-x: auto; }
+.resumo-colar { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.previa-bens { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--fraco); }
+.previa-bens b { color: var(--texto); }
+
 /* os avisos do pé */
 #avisos { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: center; width: max-content; max-width: calc(100vw - 32px); }
 .aviso { display: flex; align-items: center; gap: 14px; background: #1f2937; color: #fff; border-radius: 10px; padding: 10px 14px; font-size: 13.5px; box-shadow: var(--sombra-alta); }
@@ -643,6 +705,12 @@ dialog#caixa::backdrop { background: rgba(15, 20, 35, .45); }
   .resumo-otim tfoot td:first-child { display: none; }
   .rota-km { flex-basis: 100%; }
   .nums-plano { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nums-mensal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nums-mensal .num:first-child { grid-column: auto; }
+  /* no celular, o quadro fica com o bem e os dias; o modelo e o motorista estão na ficha */
+  .mensal-tabela .fixa { min-width: 70px; padding-left: 10px; }
+  .mensal-tabela .info { display: none; }
+  .mensal-pe .dica { flex-basis: 100%; }
   .nums-plano .num:first-child { grid-column: auto; }
   .nums-plano .num:nth-child(n+3) { grid-column: 1 / -1; }
   .plano-cab .botoes { width: 100%; }
@@ -652,6 +720,8 @@ dialog#caixa::backdrop { background: rgba(15, 20, 35, .45); }
   .cx-pe { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
   .ficha-dados { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .ficha-dados dd { margin-bottom: 8px; }
+  .ficha-bem .ficha-dados { grid-template-columns: 104px minmax(0, 1fr); gap: 6px 10px; }
+  .ficha-bem .ficha-dados dd { margin-bottom: 0; }
 }
 
 /* ── imprimir: só a programação, sem menu e botões ──────────────────────── */

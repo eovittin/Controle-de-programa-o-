@@ -21,6 +21,7 @@ colorida no seu dia.
 | **Controle de KM vazio** (Gestão) | A sua planilha do Excel vira uma tabela que se preenche aqui, com os totais na hora. Ver [Controle de KM vazio](#controle-de-km-vazio). |
 | **Dados e backup** | Baixar e restaurar o backup, exportar para o Excel e apagar tudo. |
 | **Plano de mobilização** | O plano da engenharia, carreta por carreta, com o valor de cada uma (R$/km do conjunto × KM) e a **otimização de carga**: tirar carretas e ver a economia em R$. Ver [Plano de mobilização](#plano-de-mobilização). |
+| **Programação mensal** | O cadastro dos bens da frota (bem, placa, nome do bem, modelo e motorista) e o mês de cada um num quadro, dia a dia. Tocar no bem mostra o modelo, o motorista e as próximas programações do mês. Ver [Programação mensal](#programação-mensal). |
 
 Em todas: a **busca** (frota, o que fazer, onde, responsável — sem precisar de
 acento) e o filtro de **categoria**. O **+ Nova** fica no alto; a tecla **N**
@@ -282,6 +283,43 @@ carretas e transformar isso em valor.
 - Os planos ficam no navegador como o resto, vão no backup e no **Enviar
   para outro aparelho**. Um link que só traz um plano abre direto nele.
 
+## Programação mensal
+
+O cadastro dos **bens** da frota (os cavalos) e o que cada um tem no mês.
+
+- **O cadastro**: o número do **bem**, a **placa**, o **nome do bem** (ex.:
+  *CAVALO TRATOR*), o **modelo** e o **motorista**. O número do bem é o da
+  frota no resto do site: o bem **936** é a **F-936** das programações, das
+  mobilizações e dos planos (e a placa também serve: uma programação com a
+  frota *SAS6J12* cai no bem da placa).
+- **Colar do Excel**: selecione na planilha as linhas da lista, com o
+  cabeçalho (*Bem, Placa, Nome do Bem, Modelo* — e *Motorista*, se tiver),
+  copie e cole. Ou **Abrir planilha** (.xlsx ou .csv). As colunas podem estar
+  em qualquer ordem; sem cabeçalho, vale a ordem *bem, placa, nome, modelo,
+  motorista*. O bem que já está no cadastro é atualizado (a placa, o nome e o
+  modelo); o motorista que já estava não se perde.
+- **O quadro do mês**: um bem por linha, um quadradinho por dia, pintado
+  quando o bem tem alguma coisa — as **programações** da Agenda (na cor da
+  situação), as **mobilizações** em que a frota está (do começo do
+  deslocamento, ou da chegada, até a desmobilização; sem ela, até o fim
+  previsto, ou sem data de saída) e os **planos de mobilização** em que ela
+  leva carreta (no dia do plano). Programação cancelada fica de fora. Setas
+  para os outros meses, busca (bem, placa, modelo, motorista) e os filtros
+  *com programação*, *livres no mês* e *sem motorista*. No celular o quadro
+  rola para os lados e já abre perto de hoje.
+- **Tocar no bem** abre a ficha: a placa, o modelo, o nome do bem, o
+  **motorista** (o do cadastro; sem ele, o da mobilização em que a frota
+  está) e as **próximas programações** do mês — e as que já passaram, e os
+  planos sem data. Tocar numa programação abre a ficha dela; numa
+  mobilização ou num plano, a tela deles. **+ Programar** abre uma
+  programação nova já com a frota e o motorista.
+- Embaixo aparecem as frotas que têm programação no mês e não estão no
+  cadastro, para cadastrar com um toque.
+- **Excel** baixa o mês em .xlsx: uma linha por programação de cada bem (o
+  bem livre aparece numa linha, com *Livre no mês*).
+- O cadastro fica no navegador como o resto, vai no backup e no **Enviar
+  para outro aparelho**.
+
 ## Onde ficam os dados
 
 Tudo fica **no navegador de quem usa** (`localStorage`). Ninguém mais vê, e
@@ -297,10 +335,11 @@ nada vai para a internet. Por isso:
 - em janela anônima o navegador não guarda (o site avisa).
 
 O backup é um arquivo `.json`, com tudo: as programações, as mobilizações, o
-controle de KM vazio, a tabela de preços e os planos de mobilização.
+controle de KM vazio, a tabela de preços, os planos de mobilização e o
+cadastro dos bens.
 *Restaurar (juntar)* acrescenta o que não existe e atualiza o que já existe;
 *Restaurar (substituir tudo)* troca tudo pelo que está no arquivo (um backup
-de antes das mobilizações ou dos planos não mexe neles).
+de antes das mobilizações, dos planos ou do cadastro dos bens não mexe neles).
 
 Depois da primeira visita o site abre **sem internet** (`sw.js`), e no celular
 dá para instalá-lo na tela inicial ("Adicionar à tela de início").
@@ -329,7 +368,7 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 |---|---|
 | `index.html` | a página: menu, topo e a barra de baixo do celular |
 | `css/estilo.css` | o visual, claro e escuro, computador, celular e impressão |
-| `js/app.js` | o começo: escolhe a tela pelo endereço (`#/agenda`, `#/semana`, `#/lista`, `#/mobilizacoes`, `#/kmvazio`, `#/dados`, `#/planos`), tema e atalhos |
+| `js/app.js` | o começo: escolhe a tela pelo endereço (`#/agenda`, `#/semana`, `#/lista`, `#/mobilizacoes`, `#/kmvazio`, `#/dados`, `#/planos`, `#/mensal`), tema e atalhos |
 | `js/armazem.js` | onde tudo fica guardado no navegador |
 | `js/dados.js` | as programações: situações, conferir o formulário, remarcar, concluir; e o backup e o CSV |
 | `js/mobilizacoes.js` | as mobilizações e as frotas delas: situações, conferir, histórico, backup e CSV |
@@ -347,12 +386,15 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/pdf.js` | abre o PDF no navegador (sem biblioteca) e tira o desenho de cada folha em linhas |
 | `js/letras.js` | junta os riscos em letras e linhas de texto e reconhece cada letra |
 | `js/fonte-cad.js` | o desenho das letras da fonte *romans* do AutoCAD (com a Hershey Simplex) |
+| `js/bens.js` | o cadastro dos bens: conferir, juntar a lista do Excel, backup |
+| `js/mensal.js` | o mês de cada bem: junta programações, mobilizações e planos da frota; a planilha do mês |
+| `js/tela-mensal.js` | a tela Programação mensal, a ficha do bem e as caixas de bem e de colar a lista |
 | `js/caixas.js` | as caixas: nova/editar, ficha, concluir, cancelar, confirmar |
 | `js/comum.js` | o que as telas dividem: filtros e a linha de um item |
 | `js/estado.js` | o que a tela está mostrando (mês, dia, filtros) |
 | `js/ui.js`, `js/util.js` | ícones, avisos, datas |
 | `sw.js` | deixa o site abrir sem internet |
-| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas, KM vazio, preços e planos de mobilização) |
+| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas, KM vazio, preços, planos de mobilização e programação mensal) |
 | `testes/arquivos/` | uma planilha de exemplo para os testes |
 
 Mudou algum arquivo do site? Suba a `VERSAO` em `sw.js` (e, se criou arquivo

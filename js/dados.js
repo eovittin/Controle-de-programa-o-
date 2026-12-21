@@ -13,6 +13,7 @@ import * as M from "./mobilizacoes.js";
 import * as K from "./kmvazio.js";
 import * as P from "./precos.js";
 import * as PL from "./planos.js";
+import * as B from "./bens.js";
 
 export { quandoMudar } from "./armazem.js";
 export { normalizaFrota };
@@ -67,6 +68,7 @@ export function carregar() {
   banco.kmvazio = K.completar(K.sanear(lido?.kmvazio));
   banco.precos = P.sanear(lido?.precos);
   troca(banco.planos, PL.sanear(lido?.planos).bons);
+  troca(banco.bens, B.sanear(lido?.bens).bons);
   return itens;
 }
 
@@ -329,20 +331,22 @@ export function devolver({ it, pos }) {
   salvar();
 }
 
-/** Apaga as programações e as mobilizações. */
+/** Apaga tudo: as programações, as mobilizações, as tabelas, os planos e o
+ *  cadastro dos bens. */
 export function apagarTudo() {
   troca(itens, []);
   troca(banco.mobilizacoes, []);
   banco.kmvazio = null;
   banco.precos = null;
   troca(banco.planos, []);
+  troca(banco.bens, []);
   salvar();
 }
 
 // ── backup e planilha ────────────────────────────────────────────────────────
 
 export const backup = () => JSON.stringify({ app: "programacao-operacao", versao: 1, exportadoEm: agora(),
-  itens, mobilizacoes: banco.mobilizacoes, kmvazio: banco.kmvazio, precos: banco.precos, planos: banco.planos }, null, 2);
+  itens, mobilizacoes: banco.mobilizacoes, kmvazio: banco.kmvazio, precos: banco.precos, planos: banco.planos, bens: banco.bens }, null, 2);
 
 const STATUS = ["programada", "andamento", "concluida", "cancelada"];
 
@@ -412,9 +416,12 @@ export function restaurarBackup(textoArquivo, substituir = false) {
   const precos = lido?.precos ? P.receber(lido.precos, substituir) : false;
   // os planos de mobilização: backup antigo, sem eles, não mexe nos daqui
   const pl = Array.isArray(lido?.planos) ? PL.receber(lido.planos, substituir) : { novos: 0, atualizados: 0, ignorados: 0 };
+  // o cadastro dos bens: idem
+  const bs = Array.isArray(lido?.bens) ? B.receber(lido.bens, substituir) : { novos: 0, atualizados: 0, ignorados: 0 };
   salvar();
   return { novos, atualizados, ignorados, ...mob, kmVazio, precos,
-    planosNovos: pl.novos, planosAtualizados: pl.atualizados, planosIgnorados: pl.ignorados };
+    planosNovos: pl.novos, planosAtualizados: pl.atualizados, planosIgnorados: pl.ignorados,
+    bensNovos: bs.novos, bensAtualizados: bs.atualizados, bensIgnorados: bs.ignorados };
 }
 
 /** A lista em CSV para o Excel. */

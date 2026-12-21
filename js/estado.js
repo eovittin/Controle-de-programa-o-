@@ -21,6 +21,9 @@ export const ui = {
   kmAba: "controle",          // Controle de KM vazio: controle, calculadora ou precos
   calc: {},                   // a Calculadora de KM: origem, destino, km, dias, tipo
   plano: "",                  // Plano de mobilização: o id do plano na tela
+  mesBens: h.slice(0, 7),     // Programação mensal: o mês
+  buscaBens: "",              // Programação mensal: a busca
+  filtroBens: "todos",        // Programação mensal: todos, ocupados, livres ou sem motorista
 };
 
 let tudo = () => {}, corpo = () => {};
