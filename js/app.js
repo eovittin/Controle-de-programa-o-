@@ -89,9 +89,20 @@ document.getElementById("nova").addEventListener("click", () => nova.acao());
 document.getElementById("tema").addEventListener("click", trocarTema);
 window.addEventListener("hashchange", () => { fechar(); receber(); desenhar(); });
 
-// fechar a caixa ao tocar fora dela
+// fechar a caixa ao tocar fora dela — menos o formulário já mexido: o toque
+// fora que fecha o calendário ou a lista de sugestões não pode jogar fora o
+// que foi preenchido (para fechar, o X ou o Cancelar). E o toque tem de
+// começar fora: arrastar de dentro de um campo até fora não fecha.
 const caixa = document.getElementById("caixa");
-caixa.addEventListener("click", e => { if (e.target === caixa) fechar(); });
+let comecouFora = false;
+caixa.addEventListener("pointerdown", e => { comecouFora = e.target === caixa; });
+const mexeu = () => { caixa.dataset.mexeu = "1"; };
+caixa.addEventListener("input", mexeu);
+caixa.addEventListener("change", mexeu);
+caixa.addEventListener("click", e => {
+  if (e.target.closest?.("form .seg")) return mexeu();
+  if (e.target === caixa && comecouFora && !caixa.dataset.mexeu) fechar();
+});
 
 // "N" abre uma nova, fora de campo de texto
 document.addEventListener("keydown", e => {

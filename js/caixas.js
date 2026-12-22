@@ -10,6 +10,8 @@ const caixa = () => document.getElementById("caixa");
 
 export function abrir(titulo, corpo, rodape) {
   const d = caixa();
+  // conteúdo novo: ainda não foi mexido (ver o "tocar fora" em app.js)
+  delete d.dataset.mexeu;
   d.replaceChildren(el("div", { class: "cx" },
     el("header", { class: "cx-cab" }, el("h2", { id: "caixa-titulo" }, titulo),
       el("button", { type: "button", class: "cx-fechar so-icone", "aria-label": "Fechar", onclick: fechar }, icone("fechar"))),
@@ -84,24 +86,36 @@ function blocoMotivo(motivos, nome, rotulo) {
 // ── nova programação e editar ────────────────────────────────────────────────
 
 /** `it` para editar; sem ele é nova, com `padrao` preenchendo os campos
- *  (o dia tocado, ou a cópia de outro item). */
-export function abrirFormulario(it = null, padrao = {}) {
+ *  (o dia tocado, ou a cópia de outro item). `depois` roda depois de salvar
+ *  (a ficha do bem volta a abrir, com a programação nova); `voltar` é o que
+ *  o Cancelar faz em vez de fechar. */
+export function abrirFormulario(it = null, padrao = {}, { depois = null, voltar = null } = {}) {
   const base = it || { categoria: "viagem", prioridade: "media", data: ui.dia || hoje(), ...padrao };
-  let categoria = base.categoria, prioridade = base.prioridade;
+  let categoria = base.categoria, prioridade = base.prioridade, tipoMob = base.tipoMob || "";
 
-  const frota = entrada("frota", base.frota, { list: "sug-frota", placeholder: "Ex.: 617 ou F-617", autofocus: true });
-  const atividade = entrada("atividade", base.atividade, { list: "sug-atividade", placeholder: "Ex.: Viagem para Natal com carga" });
+  // a frota já vem preenchida (do bem, na Programação mensal): o cursor não
+  // vai para ela, para o teclado do celular não cobrir as categorias
+  const frota = entrada("frota", base.frota, { list: "sug-frota", placeholder: "Ex.: 617 ou F-617", autofocus: !base.frota || !!it });
+  const atividade = entrada("atividade", base.atividade, { list: "sug-atividade" });
+  const projeto = entrada("projeto", base.projeto, { list: "sug-projeto", placeholder: "Ex.: MK-334 ou o nome da obra", maxlength: 120 });
+  const operacao = entrada("operacao", base.operacao, { list: "sug-operacao", placeholder: "Ex.: Eólica", maxlength: 80 });
   const onde = entrada("onde", base.onde, { list: "sug-onde", placeholder: "Origem, destino, cliente, fornecedor…" });
   const data = entrada("data", base.data, { type: "date", required: true });
   const dataFim = entrada("dataFim", base.dataFim, { type: "date", min: base.data });
-  const horaInicio = entrada("horaInicio", base.horaInicio, { type: "time" });
-  const horaFim = entrada("horaFim", base.horaFim, { type: "time" });
   const responsavel = entrada("responsavel", base.responsavel, { list: "sug-responsavel", placeholder: "Motorista ou quem faz" });
   const obs = el("textarea", { id: "f-obs", name: "obs", rows: 3, placeholder: "Carga, contato, documentos…", value: base.obs || "" });
 
-  const valores = () => ({ frota: frota.value, categoria, atividade: atividade.value, onde: onde.value, data: data.value,
-    dataFim: dataFim.value, horaInicio: horaInicio.value, horaFim: horaFim.value, responsavel: responsavel.value,
-    prioridade, obs: obs.value });
+  // o horário saiu do formulário: o de uma programação antiga continua
+  // guardado quando ela é editada
+  const valores = () => ({ frota: frota.value, categoria, tipoMob, projeto: projeto.value, operacao: operacao.value,
+    atividade: atividade.value.trim() || D.tituloPadrao({ categoria, tipoMob, onde: onde.value }),
+    onde: onde.value, data: data.value, dataFim: dataFim.value,
+    horaInicio: it?.horaInicio || "", horaFim: it?.horaFim || "", responsavel: responsavel.value, prioridade, obs: obs.value });
+
+  // "O que fazer" em branco: o nome sai da categoria (ou do tipo de
+  // mobilização) e do onde — o campo mostra qual vai ser
+  const verTitulo = () => { atividade.placeholder = `Em branco, fica: ${D.tituloPadrao({ categoria, tipoMob, onde: onde.value })}`; };
+  onde.addEventListener("input", verTitulo);
 
   // remarcar (só ao editar): aparece quando o dia muda
   const remarcar = it ? blocoMotivo(D.MOTIVOS_REMARCAR, "motivo", "Por que mudou o dia?") : null;
@@ -134,20 +148,24 @@ export function abrirFormulario(it = null, padrao = {}) {
   const form = el("form", { class: "form", novalidate: true, onsubmit: e => { e.preventDefault(); salvar(); } },
     lista("sug-frota", D.sugestoes("frota")),
     lista("sug-atividade", D.sugestoes("atividade")),
+    lista("sug-projeto", D.sugestoesProjeto()),
+    lista("sug-operacao", D.sugestoesOperacao()),
     lista("sug-onde", D.sugestoes("onde")),
     lista("sug-responsavel", D.sugestoes("responsavel")),
     el("div", { class: "linha-frota" },
       campo("Frota", frota, { nome: "frota" }),
       campo("Prioridade", segmentos(D.PRIORIDADES.map(p => [p.id, p.nome]), prioridade, v => { prioridade = v; }, { rotulo: "Prioridade" }), { nome: "prioridade" })),
-    campo("Categoria", segmentos(D.CATEGORIAS.map(c => [c.id, c.nome]), categoria, v => { categoria = v; }, { rotulo: "Categoria", classe: "chips" }), { nome: "categoria" }),
-    campo("O que fazer *", atividade, { nome: "atividade" }),
+    campo("Categoria", segmentos(D.CATEGORIAS.map(c => [c.id, c.nome]), categoria, v => { categoria = v; verTitulo(); }, { rotulo: "Categoria", classe: "chips" }), { nome: "categoria" }),
+    campo("Tipo de mobilização", chipsOpcionais(D.TIPOS_MOB, tipoMob, v => { tipoMob = v; verTitulo(); }, "Tipo de mobilização"),
+      { nome: "tipoMob", dica: "Só se for. Toque de novo para tirar." }),
+    el("div", { class: "linha-2" },
+      campo("Projeto", projeto, { nome: "projeto" }),
+      campo("Operação", operacao, { nome: "operacao" })),
+    campo("O que fazer", atividade, { nome: "atividade" }),
     campo("Onde", onde, { nome: "onde" }),
     el("div", { class: "linha-2" },
       campo("Dia *", data, { nome: "data" }),
       campo("Até o dia", dataFim, { nome: "dataFim", dica: "Só se durar mais de um dia." })),
-    el("div", { class: "linha-2" },
-      campo("Das", horaInicio, { nome: "horaInicio" }),
-      campo("Às", horaFim, { nome: "horaFim" })),
     remarcar ? remarcar.bloco : null,
     campo("Responsável", responsavel, { nome: "responsavel" }),
     campo("Observações", obs, { nome: "obs" }),
@@ -156,11 +174,14 @@ export function abrirFormulario(it = null, padrao = {}) {
       blocoAte),
     el("button", { type: "submit", hidden: true }));
 
+  verTitulo();
   verRemarcar();
   verRepetir();
 
   function salvar() {
     const { limpo, erros } = D.conferir(valores());
+    // um horário antigo que não fecha não pode travar: ele nem aparece aqui
+    if (erros.horaInicio || erros.horaFim) { limpo.horaInicio = limpo.horaFim = ""; delete erros.horaInicio; delete erros.horaFim; }
     if (!it && repetir.value && !ehData(repetirAte.value)) erros.repetirAte = "Até quando?";
     else if (!it && repetir.value && repetirAte.value < limpo.data) erros.repetirAte = "Tem de ser depois do dia.";
     if (remarcar && D.remarca(it, limpo) && remarcar.erro()) erros.motivo = remarcar.erro();
@@ -178,12 +199,32 @@ export function abrirFormulario(it = null, padrao = {}) {
     ui.semana = inicioDaSemana(limpo.data);
     const n = it ? 0 : D.repeticoes(limpo.data, repetir.value, repetirAte.value).length;
     pronto(it ? "Alterações salvas." : n > 1 ? `${n} programações criadas.` : "Programação criada.");
+    if (depois) depois(limpo);
   }
 
   abrir(it ? "Editar programação" : padrao.atividade ? "Nova programação (cópia)" : "Nova programação", form, [
-    el("button", { type: "button", onclick: it ? () => abrirFicha(it.id) : fechar }, it ? "Voltar" : "Cancelar"),
+    el("button", { type: "button", onclick: it ? () => abrirFicha(it.id) : voltar || fechar }, it || voltar ? "Voltar" : "Cancelar"),
     el("button", { type: "button", class: "primario", onclick: salvar }, it ? "Salvar" : "Programar"),
   ]);
+}
+
+/** Botões para escolher um ou nenhum: tocar no escolhido tira a escolha. */
+function chipsOpcionais(opcoes, atual, aoMudar, rotulo) {
+  let valor = atual || "";
+  const grupo = el("div", { class: "segmentos chips", role: "group", "aria-label": rotulo });
+  const pintar = () => grupo.querySelectorAll(".seg").forEach(b => {
+    b.classList.toggle("on", b.dataset.v === valor);
+    b.setAttribute("aria-pressed", b.dataset.v === valor ? "true" : "false");
+  });
+  for (const o of opcoes) {
+    grupo.append(el("button", { type: "button", class: "seg", dataset: { v: o }, onclick: () => {
+      valor = valor === o ? "" : o;
+      pintar();
+      aoMudar(valor);
+    } }, o));
+  }
+  pintar();
+  return grupo;
 }
 
 // ── a ficha ──────────────────────────────────────────────────────────────────
@@ -208,6 +249,9 @@ export function abrirFicha(id) {
     el("dl", { class: "ficha-dados" },
       linha("Quando", porExtenso(it.data) + (it.dataFim ? " até " + porExtenso(it.dataFim) : "")),
       linha("Horário", D.horario(it)),
+      linha("Tipo de mobilização", it.tipoMob),
+      linha("Projeto", it.projeto),
+      linha("Operação", it.operacao),
       linha("Onde", it.onde),
       linha("Responsável", it.responsavel),
       linha("Prioridade", D.nomePrioridade(it.prioridade)),
@@ -259,8 +303,8 @@ function diasDaFicha(it) {
 }
 
 function duplicar(it) {
-  const { frota, categoria, atividade, onde, horaInicio, horaFim, responsavel, prioridade, obs } = it;
-  abrirFormulario(null, { frota, categoria, atividade, onde, horaInicio, horaFim, responsavel, prioridade, obs, data: it.data });
+  const { frota, categoria, tipoMob, projeto, operacao, atividade, onde, responsavel, prioridade, obs } = it;
+  abrirFormulario(null, { frota, categoria, tipoMob, projeto, operacao, atividade, onde, responsavel, prioridade, obs, data: it.data });
 }
 
 export function excluirItem(id) {

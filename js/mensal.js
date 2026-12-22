@@ -28,7 +28,8 @@ function daProgramacao(it, ref) {
   return {
     tipo: "prog", id: "p:" + it.id, itemId: it.id, frota: it.frota, de: it.data, ate: D.prazo(it),
     titulo: it.atividade,
-    detalhe: [D.horario(it), D.nomeCategoria(it.categoria), it.onde, it.responsavel].filter(Boolean).join(" · "),
+    detalhe: [D.horario(it), D.nomeCategoria(it.categoria), it.tipoMob, it.projeto ? "Projeto " + it.projeto : "", it.operacao,
+      it.onde, it.responsavel].filter(Boolean).join(" · "),
     classe: "s-" + s, rotulo: D.SITUACOES[s], aberto: D.ABERTAS.includes(s),
     corNoDia: dia => "s-" + D.situacaoDia(it, dia, ref),
   };

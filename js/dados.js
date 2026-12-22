@@ -31,6 +31,17 @@ export const CATEGORIAS = [
 ];
 export const nomeCategoria = id => (CATEGORIAS.find(c => c.id === id) || CATEGORIAS.at(-1)).nome;
 
+/** O tipo de mobilização da programação (opcional). */
+export const TIPOS_MOB = ["Mobilização", "Mobilização interna", "Desmobilização", "Locação"];
+/** "desmobilizacao" → "Desmobilização"; o que não é da lista → "". */
+const tipoMobDe = v => TIPOS_MOB.find(t => semAcento(t) === semAcento(texto(v, 40))) || "";
+
+/** O nome da programação quando "O que fazer" fica em branco: o tipo de
+ *  mobilização (ou a categoria) e o onde — "Viagem — Mossoró → Natal". */
+export function tituloPadrao({ categoria, tipoMob, onde }) {
+  return [tipoMobDe(tipoMob) || nomeCategoria(categoria), texto(onde)].filter(Boolean).join(" — ");
+}
+
 export const PRIORIDADES = [
   { id: "alta", nome: "Alta" },
   { id: "media", nome: "Média" },
@@ -127,7 +138,8 @@ export function ordemDoDia(a, b) {
 
 export function casaBusca(it, termo) {
   if (!termo) return true;
-  const alvo = semAcento([it.frota, it.atividade, it.onde, it.responsavel, it.obs, nomeCategoria(it.categoria)].join(" "));
+  const alvo = semAcento([it.frota, it.atividade, it.onde, it.responsavel, it.obs, nomeCategoria(it.categoria),
+    it.tipoMob, it.projeto, it.operacao].join(" "));
   return semAcento(termo).split(/\s+/).filter(Boolean).every(p => alvo.includes(p));
 }
 
@@ -137,12 +149,31 @@ export const horario = it => it.horaInicio ? it.horaInicio + (it.horaFim ? "–"
 /** "F-617 · Viagem para Natal" — o nome do item nas listas. */
 export const titulo = it => (it.frota ? it.frota + " · " : "") + it.atividade;
 
-/** Os valores que a equipe já digitou num campo, os mais usados primeiro. */
-export function sugestoes(campo) {
+/** Os valores que a equipe já digitou num campo, os mais usados primeiro
+ *  (com `extras` contando também, depois dos da programação). */
+export function sugestoes(campo, extras = []) {
   const conta = new Map();
   for (const it of itens) if (it[campo]) conta.set(it[campo], (conta.get(it[campo]) || 0) + 1);
-  return [...conta].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR")).map(([v]) => v).slice(0, 40);
+  const deles = [...conta].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR")).map(([v]) => v);
+  return [...new Set([...deles, ...extras.filter(Boolean)])].slice(0, 60);
 }
+
+/** Os valores de uma coluna do Controle de KM vazio ("Operação", "Projeto"). */
+function daTabelaKm(coluna) {
+  const t = K.tabela();
+  const i = t ? t.colunas.findIndex(c => semAcento(c).trim() === coluna) : -1;
+  if (i < 0) return [];
+  const conta = new Map();
+  for (const l of t.linhas) { const v = texto(l.c[i], 120); if (v) conta.set(v, (conta.get(v) || 0) + 1); }
+  return [...conta].sort((a, b) => b[1] - a[1]).map(([v]) => v);
+}
+
+/** Os projetos já escritos: nas programações, nas mobilizações, nos planos
+ *  de mobilização e no Controle de KM vazio. */
+export const sugestoesProjeto = () => sugestoes("projeto",
+  [...M.projetos(), ...PL.todos().map(p => p.nome), ...daTabelaKm("projeto")]);
+/** As operações já escritas: nas programações e no Controle de KM vazio. */
+export const sugestoesOperacao = () => sugestoes("operacao", daTabelaKm("operacao"));
 
 // ── conferir o que veio do formulário ───────────────────────────────────────
 
@@ -152,6 +183,9 @@ export function conferir(d) {
   const limpo = {
     frota: normalizaFrota(d.frota),
     categoria: CATEGORIAS.some(c => c.id === d.categoria) ? d.categoria : "outros",
+    tipoMob: tipoMobDe(d.tipoMob),
+    projeto: texto(d.projeto, 120),
+    operacao: texto(d.operacao, 80),
     atividade: texto(d.atividade),
     onde: texto(d.onde),
     data: String(d.data || ""),
@@ -208,7 +242,8 @@ export function criar(limpo, dias = [limpo.data]) {
   return criados;
 }
 
-const ROTULOS = { frota: "frota", categoria: "categoria", atividade: "o que fazer", onde: "onde",
+const ROTULOS = { frota: "frota", categoria: "categoria", tipoMob: "tipo de mobilização", projeto: "projeto", operacao: "operação",
+  atividade: "o que fazer", onde: "onde",
   horaInicio: "horário", horaFim: "horário", responsavel: "responsável", prioridade: "prioridade", obs: "observações" };
 
 /** Mudou o dia (ou o "até")? Então é remarcação, e pede o motivo. */
@@ -426,11 +461,11 @@ export function restaurarBackup(textoArquivo, substituir = false) {
 
 /** A lista em CSV para o Excel. */
 export function planilha(lista, ref = hoje()) {
-  const cab = ["Dia", "Até", "Início", "Fim", "Frota", "Categoria", "O que fazer", "Onde", "Responsável",
+  const cab = ["Dia", "Até", "Frota", "Categoria", "Tipo de mobilização", "Projeto", "Operação", "O que fazer", "Onde", "Responsável",
     "Prioridade", "Situação", "Concluída em", "Motivo do atraso", "Remarcações", "Dias feitos", "Observações"];
   const br = dataPlanilha;
-  const linhas = lista.map(it => [br(it.data), br(it.dataFim), it.horaInicio, it.horaFim, it.frota, nomeCategoria(it.categoria),
-    it.atividade, it.onde, it.responsavel, nomePrioridade(it.prioridade), SITUACOES[situacao(it, ref)], br(it.concluidaEm),
+  const linhas = lista.map(it => [br(it.data), br(it.dataFim), it.frota, nomeCategoria(it.categoria),
+    it.tipoMob, it.projeto, it.operacao, it.atividade, it.onde, it.responsavel, nomePrioridade(it.prioridade), SITUACOES[situacao(it, ref)], br(it.concluidaEm),
     [it.motivoAtraso, it.detalheAtraso].filter(Boolean).join(" — "), it.remarcacoes || 0,
     variosDias(it) ? `${diasDo(it).length - diasPendentes(it).length}/${diasDo(it).length}` : "", it.obs]);
   return csv([cab, ...linhas]);

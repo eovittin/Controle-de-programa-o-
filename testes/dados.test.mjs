@@ -249,11 +249,47 @@ test("planilha CSV para o Excel", () => {
   const csv = D.planilha([it], "2026-10-19");
   assert.ok(csv.startsWith("﻿Dia;Até;"));
   const linha = csv.split("\r\n")[1];
-  assert.ok(linha.startsWith("20/10/2026;;;;F-617;Viagem;"));
+  assert.ok(linha.startsWith("20/10/2026;;F-617;Viagem;;;;"), "sem o horário; o tipo de mobilização, o projeto e a operação em branco");
   assert.ok(linha.includes('"Levar ""urgente""; com nota"'));
   assert.ok(linha.includes(";Programada;"));
   const varios = novo({ atividade: "Lavagem", data: "2026-10-20", dataFim: "2026-10-23" });
   D.concluirDia(varios.id, "2026-10-20", "2026-10-20");
   assert.ok(D.planilha([varios], "2026-10-19").split("\r\n")[1].includes(";1/4;"), "dias feitos");
   assert.ok(linha.endsWith('"linha 1\nlinha 2"'));
+});
+
+test("tipo de mobilização, projeto e operação; e o nome quando 'O que fazer' fica em branco", async () => {
+  D.apagarTudo();
+  const { limpo } = D.conferir({ atividade: "x", data: "2026-12-22", tipoMob: "desmobilizacao", projeto: " MK-334 ", operacao: "Eólica" });
+  assert.equal(limpo.tipoMob, "Desmobilização", "do jeito da lista");
+  assert.equal(limpo.projeto, "MK-334");
+  assert.equal(limpo.operacao, "Eólica");
+  assert.equal(D.conferir({ atividade: "x", data: "2026-12-22", tipoMob: "Transferência" }).limpo.tipoMob, "", "fora da lista não entra");
+  assert.deepEqual(D.TIPOS_MOB, ["Mobilização", "Mobilização interna", "Desmobilização", "Locação"]);
+
+  // o nome que fica quando "O que fazer" está em branco
+  assert.equal(D.tituloPadrao({ categoria: "viagem" }), "Viagem");
+  assert.equal(D.tituloPadrao({ categoria: "viagem", onde: " Mossoró → Natal " }), "Viagem — Mossoró → Natal");
+  assert.equal(D.tituloPadrao({ categoria: "viagem", tipoMob: "Locação", onde: "Parque eólico" }), "Locação — Parque eólico");
+
+  // entram na busca, no histórico e na planilha
+  const it = novo({ frota: "615", categoria: "viagem", tipoMob: "Mobilização interna", projeto: "MK-334", operacao: "Eólica" });
+  assert.ok(D.casaBusca(it, "mk-334") && D.casaBusca(it, "eolica") && D.casaBusca(it, "interna"));
+  D.editar(it.id, D.conferir({ ...it, projeto: "MK-335" }).limpo);
+  assert.equal(it.historico.at(-1).texto, "Editada: projeto");
+  const [cab, linha] = D.planilha([it], "2026-10-19").split("\r\n");
+  assert.ok(cab.startsWith("﻿Dia;Até;Frota;Categoria;Tipo de mobilização;Projeto;Operação;O que fazer;"));
+  assert.ok(linha.startsWith("20/10/2026;;F-615;Viagem;Mobilização interna;MK-335;Eólica;Viagem para Natal;"));
+
+  // as sugestões de operação e projeto vêm também do Controle de KM vazio
+  const K = await import("../js/kmvazio.js");
+  K.criar({ colunas: ["Data", "Frota", "Operação", "Projeto"], linhas: [["01/12/2026", "617", "Petrobras", "PRJ-9"], ["02/12/2026", "618", "Petrobras", ""]] });
+  assert.deepEqual(D.sugestoesOperacao(), ["Eólica", "Petrobras"]);
+  assert.ok(D.sugestoesProjeto().includes("PRJ-9") && D.sugestoesProjeto().includes("MK-335"));
+
+  // backup leva e traz
+  const copia = D.backup();
+  D.apagarTudo();
+  D.restaurarBackup(copia, true);
+  assert.equal(D.todos()[0].tipoMob, "Mobilização interna");
 });

@@ -32,15 +32,25 @@ também abre.
 - **Frota** — "617" vira "F-617" sozinho.
 - **Categoria** — Viagem, Carregamento, Entrega / descarga, Levar à oficina,
   Lavagem, TOP / inspeção, Abastecimento, Documentação, Outros.
-- **O que fazer** (obrigatório), **Onde**, **Responsável**, **Prioridade**
-  (Alta, Média, Baixa) e **Observações**.
+- **Tipo de mobilização** (opcional) — Mobilização, Mobilização interna,
+  Desmobilização ou Locação; tocar de novo tira.
+- **Projeto** e **Operação** — sugerem os já escritos nas programações, nas
+  mobilizações, nos planos e no Controle de KM vazio.
+- **O que fazer** — em branco, a programação leva o nome do tipo de
+  mobilização (ou da categoria) e do onde, ex.: *Viagem — Mossoró → Natal*;
+  o campo mostra qual vai ser. Assim, um toque em **Programar** basta.
+- **Onde**, **Responsável**, **Prioridade** (Alta, Média, Baixa) e
+  **Observações**.
 - **Dia** (obrigatório) e, se durar mais de um dia, **Até o dia** — a viagem de
   três dias aparece nos três, e **cada dia se conclui separado** (ver abaixo).
-- **Das / Às** — o horário, opcional.
+- O horário (das / às) saiu do formulário; a programação antiga que tinha
+  horário continua com ele.
 - **Repetir** (só na nova) — todo dia, dias úteis ou toda semana, até uma
   data. Cada repetição vira uma programação própria (no máximo 120 de uma vez).
 
-Os campos de texto sugerem o que já foi digitado antes.
+Os campos de texto sugerem o que já foi digitado antes. Tocar fora da caixa
+fecha só a que ainda não foi mexida: o que já foi preenchido não se perde
+(para fechar, o X ou o Cancelar).
 
 ### As situações
 
@@ -312,7 +322,8 @@ O cadastro dos **bens** da frota (os cavalos) e o que cada um tem no mês.
   está) e as **próximas programações** do mês — e as que já passaram, e os
   planos sem data. Tocar numa programação abre a ficha dela; numa
   mobilização ou num plano, a tela deles. **+ Programar** abre uma
-  programação nova já com a frota e o motorista.
+  programação nova já com a frota e o motorista; ao programar, a ficha do
+  bem volta, já com a programação nova na lista.
 - Embaixo aparecem as frotas que têm programação no mês e não estão no
   cadastro, para cadastrar com um toque.
 - **Excel** baixa o mês em .xlsx: uma linha por programação de cada bem (o

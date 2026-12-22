@@ -53,7 +53,8 @@ function progresso(it, ref) {
 export function linhaItem(it, { ref, remarcar = false, mostraDia = false, dia = null } = {}) {
   const s = dia ? D.situacaoDia(it, dia, ref) : D.situacao(it, ref);
   const sub = [mostraDia ? D.prazo(it) === it.data ? brCurto(it.data) : `${brCurto(it.data)} a ${brCurto(D.prazo(it))}` : "",
-    D.horario(it), D.nomeCategoria(it.categoria), it.onde, it.responsavel, progresso(it, ref)].filter(Boolean).join(" · ");
+    D.horario(it), D.nomeCategoria(it.categoria), it.tipoMob, it.projeto ? "Projeto " + it.projeto : "", it.operacao, it.onde,
+    it.responsavel, progresso(it, ref)].filter(Boolean).join(" · ");
   return el("div", { class: "item s-" + s, dataset: { id: it.id }, onclick: () => abrirFicha(it.id) },
     el("i", { class: "ponto", "aria-hidden": "true" }),
     el("div", { class: "item-meio" },

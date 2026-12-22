@@ -209,9 +209,10 @@ export function abrirFichaBem(id, mes = ui.mesBens) {
   abrir(`Bem ${b.bem}`, corpo, [
     el("button", { type: "button", onclick: () => abrirBem(b) }, "Editar bem"),
     el("span", { class: "vao" }),
+    // programou: a ficha volta, no mês da programação nova, com ela na lista
     el("button", { type: "button", class: "primario", onclick: () => abrirFormulario(null, {
       frota: B.frotaDoBem(b), responsavel: mot.nome, data: mes > ref.slice(0, 7) ? mes + "-01" : ref,
-    }) }, "+ Programar"),
+    }, { depois: limpo => abrirFichaBem(id, limpo.data.slice(0, 7)), voltar: () => abrirFichaBem(id, mes) }) }, "+ Programar"),
   ]);
 }
 
