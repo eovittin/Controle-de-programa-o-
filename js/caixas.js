@@ -101,19 +101,26 @@ function blocoMotivo(motivos, nome, rotulo) {
 /** `it` para editar; sem ele é nova, com `padrao` preenchendo os campos
  *  (o dia tocado, ou a cópia de outro item). `depois` roda depois de salvar
  *  (a ficha do bem volta a abrir, com a programação nova); `voltar` é o que
- *  o Cancelar faz em vez de fechar. */
+ *  o Cancelar faz em vez de fechar; `bem` (o número), quando vem da ficha do
+ *  bem: a frota fica fixa, a dele. */
 export function abrirFormulario(it = null, padrao = {}, opcoes = {}) {
-  const { depois = null, voltar = null } = opcoes;
+  const { depois = null, voltar = null, bem = "" } = opcoes;
   // a nova que fechou sem programar (tocou fora, Esc, recarregou a página)
   // volta com o que já estava preenchido: não se preenche duas vezes
   const contexto = padrao.frota || "";
   const rascunho = it || padrao.atividade ? null : lerRascunho(contexto);
-  const base = it || { categoria: "viagem", prioridade: "media", data: ui.dia || hoje(), ...padrao, ...rascunho };
+  const base = it || { categoria: "viagem", prioridade: "media", data: ui.dia || hoje(), ...padrao, ...rascunho,
+    ...(bem ? { frota: padrao.frota } : {}) };
   let categoria = base.categoria, prioridade = base.prioridade, tipoMob = base.tipoMob || "";
 
   // a frota já vem preenchida (do bem, na Programação mensal): o cursor não
   // vai para ela, para o teclado do celular não cobrir as categorias
-  const frota = entrada("frota", base.frota, { list: "sug-frota", placeholder: "Ex.: 617 ou F-617", autofocus: !base.frota || !!it });
+  // vindo da ficha do bem, a frota é a dele e não se escreve (digitar "623"
+  // depois do "F-623" já escrito fazia "F-623623", e a programação ia para
+  // uma frota que não é o bem)
+  const frota = entrada("frota", base.frota, bem
+    ? { readonly: true, tabindex: "-1", title: `A frota do bem ${bem}` }
+    : { list: "sug-frota", placeholder: "Ex.: 617 ou F-617", autofocus: !base.frota || !!it });
   const atividade = entrada("atividade", base.atividade, { list: "sug-atividade" });
   const projeto = entrada("projeto", base.projeto, { list: "sug-projeto", placeholder: "Ex.: MK-334 ou o nome da obra", maxlength: 120 });
   const operacao = entrada("operacao", base.operacao, { list: "sug-operacao", placeholder: "Ex.: Eólica", maxlength: 80 });
@@ -179,7 +186,7 @@ export function abrirFormulario(it = null, padrao = {}, opcoes = {}) {
     lista("sug-onde", D.sugestoes("onde")),
     lista("sug-responsavel", D.sugestoes("responsavel")),
     el("div", { class: "linha-frota" },
-      campo("Frota", frota, { nome: "frota" }),
+      campo("Frota", frota, { nome: "frota", dica: bem ? `A do bem ${bem}.` : "" }),
       campo("Prioridade", segmentos(D.PRIORIDADES.map(p => [p.id, p.nome]), prioridade, v => { prioridade = v; rascunhar(); }, { rotulo: "Prioridade" }), { nome: "prioridade" })),
     campo("Categoria", segmentos(D.CATEGORIAS.map(c => [c.id, c.nome]), categoria, v => { categoria = v; verTitulo(); rascunhar(); }, { rotulo: "Categoria", classe: "chips" }), { nome: "categoria" }),
     campo("Tipo de mobilização", chipsOpcionais(D.TIPOS_MOB, tipoMob, v => { tipoMob = v; verTitulo(); rascunhar(); }, "Tipo de mobilização"),
@@ -218,7 +225,8 @@ export function abrirFormulario(it = null, padrao = {}, opcoes = {}) {
     if (!it && repetir.value && !ehData(repetirAte.value)) erros.repetirAte = "Até quando?";
     else if (!it && repetir.value && repetirAte.value < limpo.data) erros.repetirAte = "Tem de ser depois do dia.";
     if (remarcar && D.remarca(it, limpo) && remarcar.erro()) erros.motivo = remarcar.erro();
-    if (!mostrarErros(form, erros)) return;
+    // o erro aparece no campo e também embaixo da tela, para não passar batido
+    if (!mostrarErros(form, erros)) { avisar(`Ainda não ${it ? "salvou" : "programou"}: ${Object.values(erros)[0]}`, { tempo: 6000 }); return; }
 
     if (it) {
       D.editar(it.id, limpo, remarcar && D.remarca(it, limpo) ? remarcar.texto() : "");
@@ -232,18 +240,19 @@ export function abrirFormulario(it = null, padrao = {}, opcoes = {}) {
     ui.mes = limpo.data.slice(0, 7);
     ui.semana = inicioDaSemana(limpo.data);
     const n = it ? 0 : D.repeticoes(limpo.data, repetir.value, repetirAte.value).length;
-    pronto(it ? "Alterações salvas." : n > 1 ? `${n} programações criadas.` : "Programação criada.");
+    const qual = `${limpo.frota || "sem frota"}, ${brCurto(limpo.data)}`;
+    pronto(it ? "Alterações salvas." : n > 1 ? `${n} programações criadas (${qual} em diante).` : `Programação criada: ${qual}.`);
     if (depois) depois(limpo);
   }
 
-  // Cancelar e o X jogam fora de propósito: aí o rascunho vai junto
-  const desistir = () => { if (!it && !padrao.atividade) guardarRascunho(contexto, null); };
+  // só o Cancelar joga fora de propósito; o Voltar (para a ficha do bem) e o X
+  // guardam o rascunho — ele volta ao abrir de novo, com "Começar do zero"
+  const desistir = () => { if (!it && !padrao.atividade && !voltar) guardarRascunho(contexto, null); };
   abrir(it ? "Editar programação" : padrao.atividade ? "Nova programação (cópia)" : "Nova programação", form, [
     el("button", { type: "button", onclick: () => { desistir(); (it ? () => abrirFicha(it.id) : voltar || fechar)(); } },
       it || voltar ? "Voltar" : "Cancelar"),
     el("button", { type: "button", class: "primario", onclick: salvar }, it ? "Salvar" : "Programar"),
   ]);
-  caixa().querySelector(".cx-fechar").addEventListener("click", desistir);
   // voltou preenchida: conta como mexida (tocar fora não fecha)
   if (rascunho) caixa().dataset.mexeu = "1";
 }

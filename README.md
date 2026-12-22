@@ -53,8 +53,12 @@ fecha só a que ainda não foi mexida (para fechar, o X ou o Cancelar). E a
 programação nova que fechou sem programar — Esc, trocou de tela, recarregou
 a página — **volta preenchida** quando é aberta de novo (da mesma frota, ou
 pelo **+ Nova**), com o aviso *Voltou o que você tinha preenchido* e o botão
-*Começar do zero*. Cancelar ou o X jogam fora de propósito. O rascunho fica
-só nesta aba, por 3 horas.
+*Começar do zero*. Só o **Cancelar** joga fora de propósito; o X e o Voltar
+guardam. O rascunho fica só nesta aba, por 3 horas.
+
+Faltou algo (ex.: o "até o dia" antes do dia)? O erro aparece no campo **e**
+num aviso embaixo da tela (*Ainda não programou: …*). Programou: o aviso diz a
+frota e o dia (*Programação criada: F-623, 23/12.*).
 
 **Clique duplo conta como um.** Na tela estreita a caixa fica presa embaixo, e
 o **+ Programar** da ficha do bem e o **Programar** do formulário ficam no
@@ -333,8 +337,9 @@ O cadastro dos **bens** da frota (os cavalos) e o que cada um tem no mês.
   está) e as **próximas programações** do mês — e as que já passaram, e os
   planos sem data. Tocar numa programação abre a ficha dela; numa
   mobilização ou num plano, a tela deles. **+ Programar** abre uma
-  programação nova já com a frota e o motorista; ao programar, a ficha do
-  bem volta, já com a programação nova na lista.
+  programação nova já com a frota — **fixa, a do bem**: digitar nela fazia
+  "F-623623", e a programação ia para outra frota — e o motorista; ao
+  programar, a ficha do bem volta, já com a programação nova na lista.
 - Embaixo aparecem as frotas que têm programação no mês e não estão no
   cadastro, para cadastrar com um toque.
 - **Excel** baixa o mês em .xlsx: uma linha por programação de cada bem (o
@@ -366,7 +371,7 @@ de antes das mobilizações, dos planos ou do cadastro dos bens não mexe neles)
 Depois da primeira visita o site abre **sem internet** (`sw.js`), e no celular
 dá para instalá-lo na tela inicial ("Adicionar à tela de início"). Com
 internet, cada abertura já pega a versão mais nova do site; a cópia guardada
-só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v23*).
+só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v24*).
 
 ## Publicação (GitHub Pages)
 

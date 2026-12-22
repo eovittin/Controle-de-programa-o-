@@ -424,6 +424,7 @@ p.dica { font-size: 12.5px; color: var(--fraco); }
 .rota-km .rota-estado { margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
 button.link-acao { border: 0; background: transparent; padding: 0; color: var(--marca); font-weight: 650; font-size: inherit; text-decoration: underline; }
 button.link-acao:hover { background: transparent; color: var(--marca-forte); }
+.form input[readonly] { background: var(--papel3); color: var(--fraco); cursor: default; }
 .nota-rascunho { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--marca-clara); font-size: 13px; }
 .rota-pe { margin-top: 10px; }
 .plano-tabela { border-collapse: collapse; width: 100%; min-width: 820px; font-size: 13px; }
