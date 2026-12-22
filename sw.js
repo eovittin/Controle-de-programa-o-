@@ -1,10 +1,12 @@
 // Deixa o site abrir sem internet depois da primeira visita.
 //
-// Responde com a cópia guardada (rápido e funciona offline) e, ao mesmo
-// tempo, busca a versão nova para a próxima vez. Mudou a lista de arquivos?
-// Acrescente aqui e suba a VERSAO.
+// Com internet, cada arquivo vem do site (conferido com o servidor, nunca de
+// uma cópia velha do navegador) e a cópia guardada é atualizada; sem
+// internet, vale a cópia guardada. Assim uma versão nova vale na hora, e
+// nunca se misturam arquivos de versões diferentes. Mudou a lista de
+// arquivos? Acrescente aqui e suba a VERSAO (a mesma de js/util.js).
 
-const VERSAO = "v21";
+const VERSAO = "v22";
 const ARQUIVOS = [
   "./", "index.html", "manifest.json", "logo.svg", "css/estilo.css",
   "js/app.js", "js/armazem.js", "js/excel.js", "js/kmvazio.js", "js/precos.js", "js/tela-kmvazio.js", "js/caixas.js", "js/comum.js", "js/dados.js", "js/estado.js", "js/mobilizacoes.js",
@@ -12,25 +14,37 @@ const ARQUIVOS = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  // "reload": direto do site, sem passar pela cópia do navegador
+  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS.map(a => new Request(a, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys()
-    .then(nomes => Promise.all(nomes.filter(n => n !== VERSAO).map(n => caches.delete(n))))
-    .then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    const velhas = (await caches.keys()).filter(n => n !== VERSAO);
+    await Promise.all(velhas.map(n => caches.delete(n)));
+    await self.clients.claim();
+    // até a v21 a página abria com a cópia guardada, mesmo havendo uma nova:
+    // quem vem de lá está com o código velho na tela, então recarrega uma vez
+    if (velhas.some(n => /^v\d+$/.test(n) && Number(n.slice(1)) <= 21)) {
+      for (const c of await self.clients.matchAll({ type: "window" })) c.navigate(c.url).catch(() => {});
+    }
+  })());
 });
 
 self.addEventListener("fetch", e => {
   const pedido = e.request;
   if (pedido.method !== "GET" || new URL(pedido.url).origin !== location.origin) return;
   e.respondWith(caches.open(VERSAO).then(async cache => {
-    const guardada = await cache.match(pedido, { ignoreSearch: true });
-    const nova = fetch(pedido).then(r => {
+    try {
+      // "no-cache": o navegador confere com o site se mudou (rápido quando não mudou)
+      const r = await fetch(pedido, { cache: "no-cache" });
       if (r.ok) cache.put(pedido, r.clone());
       return r;
-    }).catch(() => guardada);
-    if (guardada) { e.waitUntil(nova); return guardada; }
-    return nova;
+    } catch {
+      const guardada = await cache.match(pedido, { ignoreSearch: true });
+      if (guardada) return guardada;
+      throw new Error("sem internet e sem cópia guardada");
+    }
   }));
 });

@@ -89,8 +89,13 @@ function blocoMotivo(motivos, nome, rotulo) {
  *  (o dia tocado, ou a cópia de outro item). `depois` roda depois de salvar
  *  (a ficha do bem volta a abrir, com a programação nova); `voltar` é o que
  *  o Cancelar faz em vez de fechar. */
-export function abrirFormulario(it = null, padrao = {}, { depois = null, voltar = null } = {}) {
-  const base = it || { categoria: "viagem", prioridade: "media", data: ui.dia || hoje(), ...padrao };
+export function abrirFormulario(it = null, padrao = {}, opcoes = {}) {
+  const { depois = null, voltar = null } = opcoes;
+  // a nova que fechou sem programar (tocou fora, Esc, recarregou a página)
+  // volta com o que já estava preenchido: não se preenche duas vezes
+  const contexto = padrao.frota || "";
+  const rascunho = it || padrao.atividade ? null : lerRascunho(contexto);
+  const base = it || { categoria: "viagem", prioridade: "media", data: ui.dia || hoje(), ...padrao, ...rascunho };
   let categoria = base.categoria, prioridade = base.prioridade, tipoMob = base.tipoMob || "";
 
   // a frota já vem preenchida (do bem, na Programação mensal): o cursor não
@@ -116,6 +121,14 @@ export function abrirFormulario(it = null, padrao = {}, { depois = null, voltar 
   // mobilização) e do onde — o campo mostra qual vai ser
   const verTitulo = () => { atividade.placeholder = `Em branco, fica: ${D.tituloPadrao({ categoria, tipoMob, onde: onde.value })}`; };
   onde.addEventListener("input", verTitulo);
+
+  // a cada mudança, o que está preenchido fica guardado (só na nova)
+  const rascunhar = () => {
+    if (it || padrao.atividade) return;
+    guardarRascunho(contexto, { frota: frota.value, categoria, tipoMob, projeto: projeto.value,
+      operacao: operacao.value, atividade: atividade.value, onde: onde.value, data: data.value, dataFim: dataFim.value,
+      responsavel: responsavel.value, prioridade, obs: obs.value });
+  };
 
   // remarcar (só ao editar): aparece quando o dia muda
   const remarcar = it ? blocoMotivo(D.MOTIVOS_REMARCAR, "motivo", "Por que mudou o dia?") : null;
@@ -154,9 +167,9 @@ export function abrirFormulario(it = null, padrao = {}, { depois = null, voltar 
     lista("sug-responsavel", D.sugestoes("responsavel")),
     el("div", { class: "linha-frota" },
       campo("Frota", frota, { nome: "frota" }),
-      campo("Prioridade", segmentos(D.PRIORIDADES.map(p => [p.id, p.nome]), prioridade, v => { prioridade = v; }, { rotulo: "Prioridade" }), { nome: "prioridade" })),
-    campo("Categoria", segmentos(D.CATEGORIAS.map(c => [c.id, c.nome]), categoria, v => { categoria = v; verTitulo(); }, { rotulo: "Categoria", classe: "chips" }), { nome: "categoria" }),
-    campo("Tipo de mobilização", chipsOpcionais(D.TIPOS_MOB, tipoMob, v => { tipoMob = v; verTitulo(); }, "Tipo de mobilização"),
+      campo("Prioridade", segmentos(D.PRIORIDADES.map(p => [p.id, p.nome]), prioridade, v => { prioridade = v; rascunhar(); }, { rotulo: "Prioridade" }), { nome: "prioridade" })),
+    campo("Categoria", segmentos(D.CATEGORIAS.map(c => [c.id, c.nome]), categoria, v => { categoria = v; verTitulo(); rascunhar(); }, { rotulo: "Categoria", classe: "chips" }), { nome: "categoria" }),
+    campo("Tipo de mobilização", chipsOpcionais(D.TIPOS_MOB, tipoMob, v => { tipoMob = v; verTitulo(); rascunhar(); }, "Tipo de mobilização"),
       { nome: "tipoMob", dica: "Só se for. Toque de novo para tirar." }),
     el("div", { class: "linha-2" },
       campo("Projeto", projeto, { nome: "projeto" }),
@@ -173,6 +186,13 @@ export function abrirFormulario(it = null, padrao = {}, { depois = null, voltar 
       campo("Repetir", el("div", {}, repetir, contaRepeticao), { nome: "repetir" }),
       blocoAte),
     el("button", { type: "submit", hidden: true }));
+  form.addEventListener("input", rascunhar);
+  form.addEventListener("change", rascunhar);
+  if (rascunho) {
+    form.prepend(el("p", { class: "nota-rascunho", role: "status" }, "Voltou o que você tinha preenchido. ",
+      el("button", { type: "button", class: "link-acao", onclick: () => { guardarRascunho(contexto, null); abrirFormulario(null, padrao, opcoes); } },
+        "Começar do zero")));
+  }
 
   verTitulo();
   verRemarcar();
@@ -192,6 +212,7 @@ export function abrirFormulario(it = null, padrao = {}, { depois = null, voltar 
     } else {
       const dias = D.repeticoes(limpo.data, repetir.value, repetirAte.value);
       D.criar(limpo, dias);
+      guardarRascunho(contexto, null);
     }
     // a tela vai para o dia do item, para ele aparecer
     ui.dia = limpo.data;
@@ -202,10 +223,34 @@ export function abrirFormulario(it = null, padrao = {}, { depois = null, voltar 
     if (depois) depois(limpo);
   }
 
+  // Cancelar e o X jogam fora de propósito: aí o rascunho vai junto
+  const desistir = () => { if (!it && !padrao.atividade) guardarRascunho(contexto, null); };
   abrir(it ? "Editar programação" : padrao.atividade ? "Nova programação (cópia)" : "Nova programação", form, [
-    el("button", { type: "button", onclick: it ? () => abrirFicha(it.id) : voltar || fechar }, it || voltar ? "Voltar" : "Cancelar"),
+    el("button", { type: "button", onclick: () => { desistir(); (it ? () => abrirFicha(it.id) : voltar || fechar)(); } },
+      it || voltar ? "Voltar" : "Cancelar"),
     el("button", { type: "button", class: "primario", onclick: salvar }, it ? "Salvar" : "Programar"),
   ]);
+  caixa().querySelector(".cx-fechar").addEventListener("click", desistir);
+  // voltou preenchida: conta como mexida (tocar fora não fecha)
+  if (rascunho) caixa().dataset.mexeu = "1";
+}
+
+// os rascunhos ficam nesta aba (sessionStorage), um por frota de onde a
+// nova foi aberta ("" = a Nova do topo), por 3 horas; somem ao fechar o navegador
+const RASCUNHO = "programacao-operacao:rascunho-programacao";
+const VALE = 3 * 3600e3;
+function rascunhos() {
+  try { return JSON.parse(sessionStorage.getItem(RASCUNHO)) || {}; } catch { return {}; }
+}
+function lerRascunho(contexto) {
+  const r = rascunhos()[contexto];
+  return r && Date.now() - r.em < VALE ? r.valores : null;
+}
+function guardarRascunho(contexto, valores) {
+  const todos = rascunhos();
+  for (const [k, r] of Object.entries(todos)) if (!(Date.now() - r?.em < VALE)) delete todos[k];
+  if (valores) todos[contexto] = { em: Date.now(), valores }; else delete todos[contexto];
+  try { sessionStorage.setItem(RASCUNHO, JSON.stringify(todos)); } catch { /* sem guardar */ }
 }
 
 /** Botões para escolher um ou nenhum: tocar no escolhido tira a escolha. */

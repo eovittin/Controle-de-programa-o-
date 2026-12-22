@@ -15,6 +15,9 @@ import { abrirFormulario, fechar } from "./caixas.js";
 import { receber } from "./transferir.js";
 import { avisar } from "./ui.js";
 
+/** A versão do site: a mesma `VERSAO` de sw.js (aparece no pé do menu). */
+const VERSAO = "v22";
+
 const TELAS = { agenda: T.agenda, semana: T.semana, lista: T.lista, mobilizacoes, kmvazio, dados: T.dados, planos, mensal };
 const CHAVE_TEMA = "programacao-operacao:tema";
 
@@ -125,6 +128,7 @@ document.addEventListener("visibilitychange", () => {
   if (!caixa.open) redesenhar();
 });
 
+document.getElementById("versao").textContent = `Versão ${VERSAO}`;
 receber();   // abriu por um link de transferência?
 desenhar();
 

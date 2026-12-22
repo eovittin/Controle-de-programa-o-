@@ -49,8 +49,12 @@ também abre.
   data. Cada repetição vira uma programação própria (no máximo 120 de uma vez).
 
 Os campos de texto sugerem o que já foi digitado antes. Tocar fora da caixa
-fecha só a que ainda não foi mexida: o que já foi preenchido não se perde
-(para fechar, o X ou o Cancelar).
+fecha só a que ainda não foi mexida (para fechar, o X ou o Cancelar). E a
+programação nova que fechou sem programar — Esc, trocou de tela, recarregou
+a página — **volta preenchida** quando é aberta de novo (da mesma frota, ou
+pelo **+ Nova**), com o aviso *Voltou o que você tinha preenchido* e o botão
+*Começar do zero*. Cancelar ou o X jogam fora de propósito. O rascunho fica
+só nesta aba, por 3 horas.
 
 ### As situações
 
@@ -353,7 +357,9 @@ cadastro dos bens.
 de antes das mobilizações, dos planos ou do cadastro dos bens não mexe neles).
 
 Depois da primeira visita o site abre **sem internet** (`sw.js`), e no celular
-dá para instalá-lo na tela inicial ("Adicionar à tela de início").
+dá para instalá-lo na tela inicial ("Adicionar à tela de início"). Com
+internet, cada abertura já pega a versão mais nova do site; a cópia guardada
+só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v22*).
 
 ## Publicação (GitHub Pages)
 
@@ -405,12 +411,13 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/estado.js` | o que a tela está mostrando (mês, dia, filtros) |
 | `js/ui.js`, `js/util.js` | ícones, avisos, datas |
 | `sw.js` | deixa o site abrir sem internet |
-| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas, KM vazio, preços, planos de mobilização e programação mensal) |
+| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas, KM vazio, preços, planos de mobilização e programação mensal) e do site (versão e arquivos do `sw.js`) |
 | `testes/arquivos/` | uma planilha de exemplo para os testes |
 
-Mudou algum arquivo do site? Suba a `VERSAO` em `sw.js` (e, se criou arquivo
-novo, acrescente-o na lista), senão quem já abriu pode ver a versão antiga até
-recarregar duas vezes.
+Mudou algum arquivo do site? Suba a `VERSAO` em `sw.js` **e** em `js/app.js`
+(o teste confere que são iguais) e, se criou arquivo em `js/`, acrescente-o na
+lista do `sw.js` (o teste também confere). Até a v21 o site abria primeiro a
+cópia guardada; quem vem de lá recarrega sozinho uma vez ao receber a v22.
 
 ## Testes
 
