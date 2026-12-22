@@ -8,20 +8,33 @@ import { icone, avisar, seloSituacao, segmentos } from "./ui.js";
 
 const caixa = () => document.getElementById("caixa");
 
+/** Quando a caixa abriu, trocou de conteúdo ou fechou pela última vez. Um
+ *  clique logo depois é o 2º de um clique duplo: cairia no botão que acabou
+ *  de aparecer no mesmo lugar (o "+ Programar" da ficha e o "Programar" do
+ *  formulário ficam um em cima do outro) — app.js o ignora. */
+let trocouEm = -Infinity;
+export const marcarTroca = () => { trocouEm = performance.now(); };
+export const desdeATroca = () => performance.now() - trocouEm;
+
 export function abrir(titulo, corpo, rodape) {
   const d = caixa();
+  marcarTroca();
   // conteúdo novo: ainda não foi mexido (ver o "tocar fora" em app.js)
   delete d.dataset.mexeu;
   d.replaceChildren(el("div", { class: "cx" },
-    el("header", { class: "cx-cab" }, el("h2", { id: "caixa-titulo" }, titulo),
+    el("header", { class: "cx-cab" }, el("h2", { id: "caixa-titulo", tabindex: "-1" }, titulo),
       el("button", { type: "button", class: "cx-fechar so-icone", "aria-label": "Fechar", onclick: fechar }, icone("fechar"))),
     el("div", { class: "cx-corpo" }, corpo),
     rodape ? el("footer", { class: "cx-pe" }, rodape) : null));
   if (!d.open) d.showModal();
   d.querySelector(".cx-corpo").scrollTop = 0;
-  (d.querySelector("[autofocus]") || d.querySelector(".cx-cab button")).focus();
+  // sem campo para começar, o foco fica no título — não no X, que um Enter
+  // ou espaço apertaria, fechando a caixa
+  (d.querySelector("[autofocus]") || d.querySelector("#caixa-titulo")).focus();
 }
-export const fechar = () => caixa().close();
+// marca na hora: o evento "close" chega depois, e o 2º clique de um clique
+// duplo pode chegar antes dele
+export const fechar = () => { marcarTroca(); caixa().close(); };
 
 /** Fecha, redesenha e dá o recado. */
 export function pronto(recado) {

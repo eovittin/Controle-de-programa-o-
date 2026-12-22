@@ -11,12 +11,12 @@ import { mobilizacoes } from "./tela-mobilizacoes.js";
 import { kmvazio } from "./tela-kmvazio.js";
 import { planos } from "./tela-planos.js";
 import { mensal } from "./tela-mensal.js";
-import { abrirFormulario, fechar } from "./caixas.js";
+import { abrirFormulario, fechar, marcarTroca, desdeATroca } from "./caixas.js";
 import { receber } from "./transferir.js";
 import { avisar } from "./ui.js";
 
 /** A versão do site: a mesma `VERSAO` de sw.js (aparece no pé do menu). */
-const VERSAO = "v22";
+const VERSAO = "v23";
 
 const TELAS = { agenda: T.agenda, semana: T.semana, lista: T.lista, mobilizacoes, kmvazio, dados: T.dados, planos, mensal };
 const CHAVE_TEMA = "programacao-operacao:tema";
@@ -97,6 +97,18 @@ window.addEventListener("hashchange", () => { fechar(); receber(); desenhar(); }
 // que foi preenchido (para fechar, o X ou o Cancelar). E o toque tem de
 // começar fora: arrastar de dentro de um campo até fora não fecha.
 const caixa = document.getElementById("caixa");
+
+// clique duplo: o 1º clique abre, troca ou fecha a caixa; o 2º, que chega
+// logo depois, cairia no que apareceu no lugar (o "+ Programar" da ficha do
+// bem, um formulário vazio...) e é ignorado — o 2º de um clique duplo até
+// meio segundo depois, e qualquer clique até 0,25 s (rápido demais para ser
+// de propósito). O do teclado (detail 0) passa sempre.
+caixa.addEventListener("close", marcarTroca);
+document.addEventListener("click", e => {
+  const t = desdeATroca();
+  if (e.detail > 0 && (t < 250 || (e.detail > 1 && t < 500))) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+
 let comecouFora = false;
 caixa.addEventListener("pointerdown", e => { comecouFora = e.target === caixa; });
 const mexeu = () => { caixa.dataset.mexeu = "1"; };

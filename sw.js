@@ -6,7 +6,7 @@
 // nunca se misturam arquivos de versões diferentes. Mudou a lista de
 // arquivos? Acrescente aqui e suba a VERSAO (a mesma de js/util.js).
 
-const VERSAO = "v22";
+const VERSAO = "v23";
 const ARQUIVOS = [
   "./", "index.html", "manifest.json", "logo.svg", "css/estilo.css",
   "js/app.js", "js/armazem.js", "js/excel.js", "js/kmvazio.js", "js/precos.js", "js/tela-kmvazio.js", "js/caixas.js", "js/comum.js", "js/dados.js", "js/estado.js", "js/mobilizacoes.js",

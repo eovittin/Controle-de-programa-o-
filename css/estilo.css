@@ -502,6 +502,7 @@ dialog#caixa::backdrop { background: rgba(15, 20, 35, .45); }
 .cx { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
 .cx-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 16px 8px 20px; }
 .cx-cab h2 { font-size: 18px; font-weight: 750; }
+.cx-cab h2:focus { outline: none; }
 .cx-fechar { border: 0; background: transparent; color: var(--fraco); }
 .cx-corpo { padding: 4px 20px 18px; overflow: auto; }
 .cx-pe { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--linha); }

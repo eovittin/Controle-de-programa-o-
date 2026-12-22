@@ -56,6 +56,13 @@ pelo **+ Nova**), com o aviso *Voltou o que você tinha preenchido* e o botão
 *Começar do zero*. Cancelar ou o X jogam fora de propósito. O rascunho fica
 só nesta aba, por 3 horas.
 
+**Clique duplo conta como um.** Na tela estreita a caixa fica presa embaixo, e
+o **+ Programar** da ficha do bem e o **Programar** do formulário ficam no
+mesmo lugar: o 2º clique de um clique duplo caía no outro botão (programava
+uma vazia, ou abria um formulário vazio depois de programar). Agora o clique
+que chega logo depois de a caixa abrir, trocar ou fechar é ignorado — o 2º de
+um clique duplo até meio segundo, e qualquer um até 0,25 s.
+
 ### As situações
 
 A situação é calculada pela data — ninguém precisa marcar "atrasada".
@@ -359,7 +366,7 @@ de antes das mobilizações, dos planos ou do cadastro dos bens não mexe neles)
 Depois da primeira visita o site abre **sem internet** (`sw.js`), e no celular
 dá para instalá-lo na tela inicial ("Adicionar à tela de início"). Com
 internet, cada abertura já pega a versão mais nova do site; a cópia guardada
-só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v22*).
+só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v23*).
 
 ## Publicação (GitHub Pages)
 
