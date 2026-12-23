@@ -1,6 +1,7 @@
 // A tela Controle de KM vazio (em Gestão), em três abas:
 // - Controle: a planilha carregada (ou feita aqui) para preencher, com o KM
-//   pela estrada e o valor do KM vazio em R$ pelo tipo do conjunto;
+//   pela estrada (só por rodovia federal, para o conjunto com AET, ou o
+//   caminho mais curto) e o valor do KM vazio em R$ pelo tipo do conjunto;
 // - Calculadora de KM: origem e destino → o KM e o valor de cada tipo;
 // - Tabela de preços: o valor do KM, a porcentagem do KM vazio, a diária e a
 //   locação de cada tipo, para editar quando mudar.
@@ -12,10 +13,30 @@ import { lerArquivo, gerarXlsx, ErroPlanilha } from "./excel.js";
 import { ui, redesenhar, redesenharCorpo } from "./estado.js";
 import { abrir, fechar, confirmar, pronto, campo, entrada, lista, mostrarErros } from "./caixas.js";
 import { icone, avisar, baixar, segmentos } from "./ui.js";
-import { calcularKm, linkMapa, ErroRota } from "./rota.js";
+import { calcularKm, linkMapa, ErroRota, soBR, mudarSoBR, resumoBR, resumoMaisCurta, foraDaBR, jaCalculado } from "./rota.js";
 
 const ABAS = [["controle", "Controle"], ["calculadora", "Calculadora de KM"], ["precos", "Tabela de preços"]];
 const SEM_INTERNET = "Não deu para calcular o KM agora (sem internet?). Digite o KM ou tente de novo.";
+
+// ── o caminho do KM: só por BR (o conjunto com AET só anda em rodovia
+//    federal) ou o mais curto ─────────────────────────────────────────────────
+
+const CAMINHOS = [["br", "Só por BR (AET)"], ["curta", "O mais curto"]];
+const escolhaDoCaminho = aoMudar => segmentos(CAMINHOS, soBR() ? "br" : "curta", v => { mudarSoBR(v === "br"); aoMudar(); },
+  { rotulo: "Caminho do KM", classe: "caminho-km" });
+const comoCalcula = () => soBR() ? "só por rodovia federal (BR), por causa da AET" : "pelo caminho mais curto";
+
+/** "Mossoró, RN → Natal, RN: 280 km só por BR. Por BR-110 → BR-304 → BR-101." */
+const textoDaRota = r => [`${r.origem} → ${r.destino}: ${r.km.toLocaleString("pt-BR")} km ${r.soBR ? "só por BR" : "pela estrada"}.`,
+  resumoBR(r), resumoMaisCurta(r)].filter(Boolean).join(" ");
+/** "93 km fora da BR (RN-404, RN-118)" */
+const oQueSai = r => r.semBR ? "não passa por rodovia federal" : `${Math.round(r.naoBR)} km fora da BR (${r.foraVias.slice(0, 2).map(f => f.via).join(", ")})`;
+
+/** O campo do KM diz como foi calculado; em laranja, se sai da BR. */
+function marcarKm(campoKm, r) {
+  campoKm.title = textoDaRota(r);
+  campoKm.classList.toggle("fora-br", foraDaBR(r));
+}
 
 // ── carregar e baixar a planilha ─────────────────────────────────────────────
 
@@ -213,12 +234,16 @@ function tabelaDaTela(t) {
     campoKm.classList.add("calculando");
     campoKm.placeholder = "calculando…";
     try {
-      const r = await calcularKm(l.c[iOrigem], l.c[iDestino]);
+      const r = await calcularKm(l.c[iOrigem], l.c[iDestino], { soBR: soBR() });
       K.editar(l.id, iKm, String(r.km));
       campoKm.value = String(r.km);
-      campoKm.title = `${r.origem} → ${r.destino}: ${r.km} km pela estrada`;
+      marcarKm(campoKm, r);
       preencherValor(l, tr, false);
       atualizar();
+      if (foraDaBR(r)) {
+        avisar(`${r.origem} → ${r.destino}: ${r.km} km, mas ${oQueSai(r)}. Confira a rota.`, { tempo: 12000 });
+        campoKm.dataset.avisou = String(Date.now());
+      }
     } catch (e) {
       avisar(e instanceof ErroRota ? e.message : SEM_INTERNET, { tempo: 9000 });
     } finally {
@@ -234,8 +259,14 @@ function tabelaDaTela(t) {
       t.colunas.map((c, i) => el("td", {}, el("input", {
         value: l.c[i] || "", class: deNumero[i] ? "numero" : "", "aria-label": c, dataset: { col: i },
         list: comSugestao[i] ? `km-sug-${i}` : null,
+        // o KM que sai da BR: tocar nele mostra por onde
+        onfocus: i === iKm ? e => {
+          const f = e.target;
+          if (f.classList.contains("fora-br") && Date.now() - (Number(f.dataset.avisou) || 0) > 3000) avisar(f.title, { tempo: 12000 });
+        } : null,
         onchange: e => {
           K.editar(l.id, i, e.target.value);
+          if (i === iKm) e.target.classList.remove("fora-br");
           if (i === valorCol.tipo || i === iKm) preencherValor(l, tr);
           atualizar();
           if (pelaEstrada && (i === iOrigem || i === iDestino)) calcularLinha(l, tr);
@@ -259,18 +290,29 @@ function tabelaDaTela(t) {
           atualizar();
           avisar("Linha excluída.", { acao: () => { K.devolverLinha(guardada); redesenharCorpo(); }, tempo: 8000 });
         } }, icone("fechar"))));
+    // o KM já calculado nesta visita (e não mudado à mão): como foi calculado
+    if (pelaEstrada && temRota(l)) {
+      const r = jaCalculado(l.c[iOrigem], l.c[iDestino], { soBR: soBR() });
+      if (r && String(r.km) === (l.c[iKm] || "").trim()) marcarKm(tr.querySelector(`input[data-col="${iKm}"]`), r);
+    }
     return tr;
   }
 
-  /** O que falta, de uma vez: o KM pela estrada e o valor em R$. */
-  async function calcularFaltando(botao) {
+  /** O que falta, de uma vez (ou, refazendo, o KM de todas as linhas com
+   *  origem e destino): o KM pela estrada e o valor em R$. */
+  async function calcularVarias(linhas, botao, refazer = false) {
     botao.disabled = true;
-    let feitas = 0;
+    let feitas = 0, saem = 0;
     const problemas = [];
-    for (const [n, l] of faltando.entries()) {
-      botao.textContent = `Calculando ${n + 1} de ${faltando.length}…`;
+    const comBR = soBR();
+    for (const [n, l] of linhas.entries()) {
+      botao.textContent = `Calculando ${n + 1} de ${linhas.length}…`;
       try {
-        if (pelaEstrada && temRota(l) && semKm(l)) K.editar(l.id, iKm, String((await calcularKm(l.c[iOrigem], l.c[iDestino])).km));
+        if (pelaEstrada && temRota(l) && (refazer || semKm(l))) {
+          const r = await calcularKm(l.c[iOrigem], l.c[iDestino], { soBR: comBR });
+          K.editar(l.id, iKm, String(r.km));
+          if (foraDaBR(r)) saem++;
+        }
         if (emReais && temTipo(l) && !semKm(l) && !preencherValor(l, null, false)) {
           problemas.push(`o tipo "${l.c[valorCol.tipo].trim()}" não está na tabela de preços`);
           continue;
@@ -284,8 +326,15 @@ function tabelaDaTela(t) {
     redesenharCorpo();
     if (feitas || problemas.length) {
       avisar(`Calculado em ${plural(feitas, "linha", "linhas")}` +
-        (problemas.length ? `; em ${plural(problemas.length, "linha", "linhas")} não deu — ${problemas[0]}` : "") + ".", { tempo: 12000 });
+        (saem ? `; ${plural(saem, "linha sai", "linhas saem")} da BR (o KM fica em laranja — toque nele para ver por onde)` : "") +
+        (problemas.length ? `; em ${plural(problemas.length, "linha", "linhas")} não deu — ${problemas[0]}` : "") + ".", { tempo: 14000 });
     }
+  }
+  const comRota = () => pelaEstrada ? t.linhas.filter(temRota) : [];
+  function refazerKm(botao) {
+    const linhas = comRota();
+    confirmar("Refazer o KM?", `O KM de ${plural(linhas.length, "linha", "linhas")} com origem e destino será calculado de novo, ` +
+      `${comoCalcula()}. O KM digitado à mão também muda, e o valor em R$ acompanha.`, "Refazer o KM", () => calcularVarias(linhas, botao, true));
   }
 
   /** Depois de mudar a tabela de preços: o valor de todas as linhas de novo. */
@@ -309,7 +358,7 @@ function tabelaDaTela(t) {
   atualizar();
 
   const dicas = [
-    pelaEstrada ? `${t.colunas[iKm]} se calcula sozinho pela estrada, com Origem e Destino.` : "",
+    pelaEstrada ? `${t.colunas[iKm]} se calcula sozinho com Origem e Destino, ${comoCalcula()}.` : "",
     emReais ? `${t.colunas[valorCol.valor]} = KM × R$/km vazio do ${t.colunas[valorCol.tipo].toLowerCase()} (${P.tabela().percentualVazio}% do valor do KM).` : "",
   ].filter(Boolean).join(" ");
 
@@ -318,10 +367,13 @@ function tabelaDaTela(t) {
     el("section", { class: "cartao tabela-km" },
       listas,
       el("div", { class: "km-ferramentas" },
+        pelaEstrada ? escolhaDoCaminho(redesenharCorpo) : null,
         dicas ? el("span", { class: "dica" }, dicas) : null,
         el("span", { class: "vao" }),
-        faltando.length ? el("button", { type: "button", class: "mini forte", onclick: e => calcularFaltando(e.currentTarget) },
+        faltando.length ? el("button", { type: "button", class: "mini forte", onclick: e => calcularVarias(faltando, e.currentTarget) },
           `Calcular o que falta (${faltando.length})`) : null,
+        comRota().some(l => !semKm(l)) ? el("button", { type: "button", class: "mini", onclick: e => refazerKm(e.currentTarget) },
+          soBR() ? "Refazer KM só por BR" : "Refazer KM") : null,
         emReais && t.linhas.some(l => temTipo(l) && !semKm(l)) ? el("button", { type: "button", class: "mini", onclick: recalcularTudo }, "Recalcular R$") : null,
         iKm >= 0 && !emReais ? el("button", { type: "button", class: "mini forte", onclick: () => {
           K.acrescentarColunasDeValor();
@@ -411,14 +463,24 @@ function calculadora() {
   const destino = entrada("calc-destino", c.destino, { list: "calc-lugares", placeholder: "Ex.: João Câmara, RN" });
   const km = entrada("calc-km", c.km ?? "", { inputmode: "decimal", placeholder: "—", "aria-label": "KM" });
   const dias = entrada("calc-dias", c.dias || "", { inputmode: "numeric", placeholder: "0" });
-  const estado = el("small", { class: "dica rota-estado" }, c.texto || "");
+  const estado = el("small", { class: "dica rota-estado" });
   const mapa = el("a", { class: "rota-mapa", target: "_blank", rel: "noopener", hidden: true }, "Ver a rota no mapa");
   const resultado = el("div", {});
+  // os pontos de passagem do caminho só por BR vão no link do mapa (o mapa,
+  // sozinho, pegaria o mais curto)
   const verMapa = () => {
     const ok = origem.value.trim() && destino.value.trim();
     mapa.hidden = !ok;
-    if (ok) mapa.href = linkMapa(origem.value.trim(), destino.value.trim());
+    const mesmo = c.rotaDe === `${origem.value.trim()}|${destino.value.trim()}`;
+    if (ok) mapa.href = linkMapa(origem.value.trim(), destino.value.trim(), mesmo ? c.pontos || [] : []);
   };
+  /** O que se sabe da rota: a frase, e o aviso quando sai da BR. */
+  function mostrarEstado(erro = false) {
+    estado.classList.toggle("erro-rota", erro);
+    estado.classList.toggle("fora-br", !erro && !!c.fora);
+    estado.replaceChildren(c.fora && !erro ? el("b", {}, `Atenção: ${c.fora}. `) : "", c.texto || "");
+  }
+  mostrarEstado();
 
   let pedido = 0;
   async function calcular() {
@@ -427,20 +489,26 @@ function calculadora() {
     verMapa();
     if (!c.origem || !c.destino) return;
     const meu = ++pedido;
-    estado.classList.remove("erro-rota");
-    estado.textContent = "Calculando a distância pela estrada…";
+    c.fora = "";
+    c.texto = soBR() ? "Calculando a distância só por BR…" : "Calculando a distância pela estrada…";
+    mostrarEstado();
     try {
-      const r = await calcularKm(c.origem, c.destino);
+      const r = await calcularKm(c.origem, c.destino, { soBR: soBR() });
       if (meu !== pedido) return;
       c.km = r.km;
       km.value = String(r.km);
-      c.texto = `${r.origem} → ${r.destino}: ${r.km.toLocaleString("pt-BR")} km pela estrada.`;
-      estado.textContent = c.texto;
+      c.texto = textoDaRota(r);
+      c.fora = foraDaBR(r) ? oQueSai(r) : "";
+      c.pontos = r.pontos || [];
+      c.rotaDe = `${c.origem}|${c.destino}`;
+      verMapa();
+      mostrarEstado();
       mostrarResultado();
     } catch (e) {
       if (meu !== pedido) return;
-      estado.classList.add("erro-rota");
-      estado.textContent = e instanceof ErroRota ? e.message : SEM_INTERNET;
+      c.texto = e instanceof ErroRota ? e.message : SEM_INTERNET;
+      mostrarEstado(true);
+      c.texto = "";
     }
   }
   origem.addEventListener("change", calcular);
@@ -448,8 +516,9 @@ function calculadora() {
   km.addEventListener("input", () => {
     c.km = K.numeroDaCelula(km.value);
     c.texto = km.value.trim() ? "KM digitado à mão." : "";
-    estado.classList.remove("erro-rota");
-    estado.textContent = c.texto;
+    c.fora = "";
+    c.pontos = [];
+    mostrarEstado();
     mostrarResultado();
   });
   dias.addEventListener("input", () => { c.dias = Math.max(0, Number(dias.value.replace(",", ".")) || 0); mostrarResultado(); });
@@ -495,6 +564,8 @@ function calculadora() {
         el("div", { class: "linha-2" },
           campo("Origem", origem, { nome: "calc-origem" }),
           campo("Destino", destino, { nome: "calc-destino" })),
+        campo("Caminho", escolhaDoCaminho(() => calcular()), { nome: "calc-caminho",
+          dica: "Só por BR: o conjunto com AET só anda em rodovia federal — o KM sai pelo caminho que fica na BR, mesmo mais longo." }),
         el("div", { class: "linha-2" },
           campo("KM (da origem ao destino)", el("div", {}, el("div", { class: "km-linha" }, km, el("span", { class: "km-un" }, "km"), mapa), estado),
             { nome: "calc-km" }),

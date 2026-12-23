@@ -13,6 +13,7 @@ const LUGARES = {
 };
 const pedidos = [];
 rede.intervalo = 0;
+rede.intervaloRota = 0;
 rede.fetch = async url => {
   pedidos.push(url);
   if (url.includes("nominatim")) {

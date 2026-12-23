@@ -203,7 +203,35 @@ fica gravado na linha: mudar a tabela de preços não muda as linhas já
 calculadas — **Recalcular R$** refaz todas com os preços de agora. **Calcular o
 que falta** faz o KM e o valor das linhas que ainda não têm.
 
-**Calculadora de KM.** Origem e destino → o KM pela estrada (ou digitado) e,
+**Só por BR (AET).** O conjunto com AET só anda em rodovia federal, então o
+KM sai, de saída, **só por BR**: o caminho que fica na BR, mesmo mais longo
+(Fortaleza → João Câmara: 619 km por BR-116 → BR-304 → BR-101 → BR-406, e
+não os 441 km pela CE-040 e pela Estrada do Óleo). A escolha **Só por BR
+(AET) / O mais curto** fica na Calculadora e no alto do Controle, e vale para
+os dois (fica guardada neste aparelho). Como funciona: o OSRM dá a rota mais
+curta e as alternativas, e o site lê por qual rodovia passa cada trecho; se
+todas saem da BR, ele procura o caminho numa **malha das BRs** guardada no
+próprio site (sobretudo do Nordeste, tirada do OpenStreetMap) e pede a rota de
+novo passando por pontos desse caminho. Conta como fora da BR a rodovia
+estadual (RN-118, CE-040…) e a estrada sem rodovia de 10 km ou mais no meio do
+caminho; a travessia de cidade e o acesso da origem e do destino, não. Até 2
+km fora se tolera.
+- O resultado diz por onde vai (*Por BR-110 → BR-304 → BR-101*) e, quando o
+  mais curto sai da BR, quanto ele teria (*O caminho mais curto tem 441 km,
+  mas 235 km fora da BR*). O **Ver a rota no mapa** leva os pontos de passagem,
+  para o Google Maps mostrar o mesmo caminho.
+- Quando nem assim dá para ficar na BR (não há BR até lá, como Areia Branca →
+  Macau, ou falta um pedaço federal, como a RN-288 entre Mossoró e Caicó), o
+  KM vem com **Atenção: 23 km fora da BR (RN-288)** em laranja; no Controle, o
+  KM da linha fica laranja e tocar nele mostra por onde sai. É para conferir
+  a rota antes de programar.
+- **Refazer KM só por BR** (no Controle) calcula de novo o KM de todas as
+  linhas com origem e destino (pergunta antes; o KM digitado à mão também
+  muda e o valor em R$ acompanha) — para a planilha que foi feita pelo caminho
+  mais curto.
+- As Mobilizações e o Plano de mobilização continuam pelo caminho mais curto.
+
+**Calculadora de KM.** Origem e destino → o KM (só por BR ou o mais curto, ou digitado) e,
 para cada tipo de conjunto, o frete carregado, o KM vazio, as diárias (dias
 parados depois das 24h de free time, se houver) e o total da ida carregada
 com a volta vazia. Tocar num tipo e **Lançar como KM vazio no Controle** põe a
@@ -223,9 +251,9 @@ desfaz tudo. Ela vai no backup e no link para outro aparelho.
   (ponto e vírgula, acentos do Windows).
 - **O KM se calcula sozinho**: com as colunas Origem, Destino e a de KM (a
   tabela feita aqui tem as três), ao preencher a origem e o destino de uma
-  linha o KM vem pela estrada — o mesmo cálculo das mobilizações. O
-  **Calcular o KM que falta** faz de uma vez as linhas que têm origem e
-  destino e estão sem KM. O KM pode ser corrigido à mão.
+  linha o KM vem pela estrada — só por BR ou o mais curto, como estiver
+  escolhido no alto. O **Calcular o que falta** faz de uma vez as linhas que
+  têm origem e destino e estão sem KM. O KM pode ser corrigido à mão.
 - **Colunas**: **+ Coluna** acrescenta uma (no fim, no começo ou depois de
   outra); tocar no nome de uma coluna renomeia ou exclui. A tabela feita
   aqui tem Data, Frota, Tipo de conjunto, Motorista, Operação, Projeto,
@@ -403,7 +431,9 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/mobilizacoes.js` | as mobilizações e as frotas delas: situações, conferir, histórico, backup e CSV |
 | `js/telas.js` | Agenda, Semana, Lista e Dados |
 | `js/transferir.js` | passar os dados para outro aparelho por um link |
-| `js/rota.js` | a distância por estrada entre origem e destino (Nominatim e OSRM) |
+| `js/rota.js` | a distância por estrada entre origem e destino (Nominatim e OSRM) e o caminho só por BR: por qual rodovia passa cada trecho |
+| `js/malha-br.js` | o caminho só por BR na malha das rodovias federais: os pontos de passagem para a rota |
+| `js/malha-dados.js` | a malha das BRs (sobretudo do Nordeste), tirada de rotas do OSRM — dados © colaboradores do OpenStreetMap (ODbL); não se edita à mão |
 | `js/excel.js` | ler e gerar planilhas .xlsx e .csv |
 | `js/kmvazio.js` | a tabela do Controle de KM vazio: edição, totais, backup |
 | `js/precos.js` | a tabela de preços por tipo de conjunto e as contas da calculadora |
@@ -423,7 +453,7 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/estado.js` | o que a tela está mostrando (mês, dia, filtros) |
 | `js/ui.js`, `js/util.js` | ícones, avisos, datas |
 | `sw.js` | deixa o site abrir sem internet |
-| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas, KM vazio, preços, planos de mobilização e programação mensal) e do site (versão e arquivos do `sw.js`) |
+| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas, KM vazio, preços, KM só por BR, planos de mobilização e programação mensal) e do site (versão e arquivos do `sw.js`) |
 | `testes/arquivos/` | uma planilha de exemplo para os testes |
 
 Mudou algum arquivo do site? Suba a `VERSAO` em `sw.js` **e** em `js/app.js`
