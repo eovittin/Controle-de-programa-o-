@@ -23,7 +23,7 @@ export const seloDe = s => el("span", { class: "selo s-" + s }, SITUACOES[s]);
 export const seloSituacao = (it, ref) => seloDe(situacao(it, ref));
 
 /** Aviso no pé da tela, que some sozinho. Com `acao`, leva um botão
- *  (o "Desfazer"). */
+ *  (o "Desfazer"). Devolve o aviso, para tirar antes da hora. */
 export function avisar(texto, { acao = null, rotulo = "Desfazer", tempo = 5000 } = {}) {
   const caixa = document.getElementById("avisos");
   const aviso = el("div", { class: "aviso", role: "status" }, el("span", {}, texto),
@@ -32,6 +32,7 @@ export function avisar(texto, { acao = null, rotulo = "Desfazer", tempo = 5000 }
   // no máximo três de cada vez: o mais velho sai
   while (caixa.children.length > 3) caixa.firstElementChild.remove();
   setTimeout(() => aviso.remove(), tempo);
+  return aviso;
 }
 
 /** Entrega um arquivo para quem está usando. O nome vai sem acento: com

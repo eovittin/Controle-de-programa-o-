@@ -8,6 +8,7 @@ import * as M from "./mobilizacoes.js";
 import * as K from "./kmvazio.js";
 import * as PL from "./planos.js";
 import * as B from "./bens.js";
+import * as FR from "./frotas.js";
 import { ui, redesenhar } from "./estado.js";
 import { filtrados, barraFiltros, linhaItem, vazio, cartao } from "./comum.js";
 import { abrirFicha, abrirFormulario, confirmar } from "./caixas.js";
@@ -298,9 +299,11 @@ export const dados = {
     const nk = K.tabela()?.linhas.length || 0;
     const np = PL.todos().length;
     const nb = B.todos().length;
-    const tem = n + nm + np + nb > 0 || !!K.tabela();
+    const fr = FR.relacao();
+    const tem = n + nm + np + nb > 0 || !!K.tabela() || !!fr;
     const partes = [n ? plural(n, "programação", "programações") : "", nm ? plural(nm, "mobilização", "mobilizações") : "",
-      np ? plural(np, "plano de mobilização", "planos de mobilização") : "", nb ? plural(nb, "bem do cadastro", "bens do cadastro") : ""].filter(Boolean);
+      np ? plural(np, "plano de mobilização", "planos de mobilização") : "", nb ? plural(nb, "bem do cadastro", "bens do cadastro") : "",
+      fr ? "a relação de frotas" : ""].filter(Boolean);
     const oQue = partes.length > 1 ? partes.slice(0, -1).join(", ") + " e " + partes.at(-1) : partes.join("");
     const OQue = oQue ? oQue[0].toUpperCase() + oQue.slice(1) : "";
     const arquivo = el("input", { type: "file", accept: ".json,application/json", hidden: true });
@@ -336,7 +339,8 @@ export const dados = {
           " · ", el("b", {}, String(nm)), " ", nm === 1 ? "mobilização" : "mobilizações", nf ? ` (${plural(nf, "frota", "frotas")})` : "",
           K.tabela() ? [" · ", el("b", {}, String(nk)), " ", nk === 1 ? "linha" : "linhas", " no controle de KM vazio"] : null,
           np ? [" · ", el("b", {}, String(np)), " ", np === 1 ? "plano de mobilização" : "planos de mobilização"] : null,
-          nb ? [" · ", el("b", {}, String(nb)), " ", nb === 1 ? "bem cadastrado" : "bens cadastrados"] : null))),
+          nb ? [" · ", el("b", {}, String(nb)), " ", nb === 1 ? "bem cadastrado" : "bens cadastrados"] : null,
+          fr ? [" · relação de frotas (", el("b", {}, String(FR.numeros(fr).bens)), " bens)"] : null))),
       cartao("Passar para outro aparelho", el("div", {},
         el("p", {}, "Gera um link com tudo o que está neste aparelho. Mande o link para você mesmo e abra no outro aparelho: lá, o site pergunta se quer juntar."),
         el("button", { type: "button", class: "primario", disabled: !tem, onclick: () => abrirEnviar() }, "Enviar para outro aparelho")),
@@ -354,7 +358,7 @@ export const dados = {
           [...D.todos()].sort((a, b) => a.data.localeCompare(b.data) || D.ordemDoDia(a, b))), n),
         csvBotao("Mobilizações para o Excel", "mobilizacoes-completo", () => M.planilha(M.todas()), nm)), { sub: "arquivo .csv" }),
       cartao("Apagar tudo", el("div", {},
-        el("p", {}, "Apaga todas as programações, as mobilizações, o controle de KM vazio, os planos de mobilização e o cadastro dos bens deste navegador. Não tem volta — baixe o backup antes."),
+        el("p", {}, "Apaga todas as programações, as mobilizações, o controle de KM vazio, os planos de mobilização, o cadastro dos bens e a relação de frotas deste navegador. Não tem volta — baixe o backup antes."),
         el("button", { type: "button", class: "perigo", disabled: !tem, onclick: () => confirmar("Apagar tudo?",
           `${OQue}: tudo será apagado deste navegador. Não tem como desfazer.`, "Apagar tudo",
           () => { D.apagarTudo(); redesenhar(); avisar("Tudo apagado."); }, { perigo: true }) }, "Apagar tudo"))));

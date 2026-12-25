@@ -1,5 +1,6 @@
 // O começo de tudo: carrega os dados, escolhe a tela pelo endereço (#/agenda,
-// #/semana, #/lista, #/mobilizacoes, #/kmvazio, #/dados, #/planos, #/mensal) e
+// #/semana, #/lista, #/mobilizacoes, #/kmvazio, #/dados, #/planos, #/mensal,
+// #/frotas) e
 // cuida do tema e do menu.
 
 import { el, hoje } from "./util.js";
@@ -11,14 +12,15 @@ import { mobilizacoes } from "./tela-mobilizacoes.js";
 import { kmvazio } from "./tela-kmvazio.js";
 import { planos } from "./tela-planos.js";
 import { mensal } from "./tela-mensal.js";
+import { frotas } from "./tela-frotas.js";
 import { abrirFormulario, fechar, marcarTroca, desdeATroca } from "./caixas.js";
 import { receber } from "./transferir.js";
 import { avisar } from "./ui.js";
 
 /** A versão do site: a mesma `VERSAO` de sw.js (aparece no pé do menu). */
-const VERSAO = "v25";
+const VERSAO = "v26";
 
-const TELAS = { agenda: T.agenda, semana: T.semana, lista: T.lista, mobilizacoes, kmvazio, dados: T.dados, planos, mensal };
+const TELAS = { agenda: T.agenda, semana: T.semana, lista: T.lista, mobilizacoes, kmvazio, dados: T.dados, planos, mensal, frotas };
 const CHAVE_TEMA = "programacao-operacao:tema";
 
 /** O "+ Nova" do topo cria o que é da tela: na Mobilizações, uma

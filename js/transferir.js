@@ -8,6 +8,7 @@ import * as D from "./dados.js";
 import * as M from "./mobilizacoes.js";
 import * as PL from "./planos.js";
 import * as B from "./bens.js";
+import * as FR from "./frotas.js";
 import { ui, redesenhar } from "./estado.js";
 import { abrir, fechar } from "./caixas.js";
 import { avisar } from "./ui.js";
@@ -17,11 +18,12 @@ const LIMITE = 60000;
 
 /** "3 programações, 1 mobilização e 34 bens" — o que não tem fica de fora
  *  (programações e mobilizações sempre aparecem, a não ser que só venham
- *  planos ou bens). */
-const oQue = (n, nm, np = 0, nb = 0) => {
-  const partes = n || nm || (!np && !nb) ? [plural(n, "programação", "programações"), plural(nm, "mobilização", "mobilizações")] : [];
+ *  planos, bens ou a relação de frotas). */
+const oQue = (n, nm, np = 0, nb = 0, fr = false) => {
+  const partes = n || nm || (!np && !nb && !fr) ? [plural(n, "programação", "programações"), plural(nm, "mobilização", "mobilizações")] : [];
   if (np) partes.push(plural(np, "plano de mobilização", "planos de mobilização"));
   if (nb) partes.push(plural(nb, "bem do cadastro", "bens do cadastro"));
+  if (fr) partes.push("a relação de frotas");
   return partes.length > 1 ? partes.slice(0, -1).join(", ") + " e " + partes.at(-1) : partes[0];
 };
 
@@ -30,7 +32,7 @@ export function resumoRestauracao(r) {
   const conta = (novas, atualizadas) => `${plural(novas, "nova", "novas")}, ${plural(atualizadas, "atualizada", "atualizadas")}`;
   // as programações sempre aparecem, a não ser que o backup só traga planos ou bens
   const soOutros = !r.novos && !r.atualizados && !r.mobNovas && !r.mobAtualizadas &&
-    (r.planosNovos || r.planosAtualizados || r.bensNovos || r.bensAtualizados);
+    (r.planosNovos || r.planosAtualizados || r.bensNovos || r.bensAtualizados || r.frotas);
   const partes = soOutros ? [] : [`programações: ${conta(r.novos, r.atualizados)}`];
   if (r.mobNovas || r.mobAtualizadas) partes.push(`mobilizações: ${conta(r.mobNovas, r.mobAtualizadas)}`);
   if (r.kmVazio === "nova" || r.kmVazio === "atualizada") partes.push(`controle de KM vazio: tabela ${r.kmVazio === "nova" ? "recebida" : "atualizada"}`);
@@ -39,6 +41,7 @@ export function resumoRestauracao(r) {
   if (r.bensNovos || r.bensAtualizados) {
     partes.push(`bens: ${plural(r.bensNovos, "novo", "novos")}, ${plural(r.bensAtualizados, "atualizado", "atualizados")}`);
   }
+  if (r.frotas) partes.push(`relação de frotas ${r.frotas === "nova" ? "recebida" : "atualizada"}`);
   const ignoradas = r.ignorados + r.mobIgnoradas + (r.planosIgnorados || 0) + (r.bensIgnorados || 0);
   return `Dados recebidos — ${partes.join("; ")}` + (ignoradas ? `; ${ignoradas} ignorada(s) por estarem incompletas` : "") + ".";
 }
@@ -66,7 +69,7 @@ export async function abrirEnviar() {
   const podeCompartilhar = typeof navigator.share === "function";
 
   abrir("Enviar para outro aparelho", el("div", { class: "form" },
-    el("p", {}, `Este link leva ${oQue(D.todos().length, M.todas().length, PL.todos().length, B.todos().length)} deste aparelho.`),
+    el("p", {}, `Este link leva ${oQue(D.todos().length, M.todas().length, PL.todos().length, B.todos().length, !!FR.relacao())} deste aparelho.`),
     el("ol", { class: "passos" },
       el("li", {}, "Mande o link para você mesmo: no WhatsApp, por e-mail…"),
       el("li", {}, "No outro aparelho, abra o link no navegador em que você usa a programação."),
@@ -107,12 +110,13 @@ async function perguntar(codigo) {
   const nm = Array.isArray(lido?.mobilizacoes) ? lido.mobilizacoes.length : 0;
   const np = Array.isArray(lido?.planos) ? lido.planos.length : 0;
   const nb = Array.isArray(lido?.bens) ? lido.bens.length : 0;
+  const fr = !!FR.sanear(lido?.frotas);
   const data = new Date(lido?.exportadoEm);
   const quando = Number.isNaN(data.getTime()) ? ""
     : data.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   abrir("Dados de outro aparelho", el("div", { class: "form" },
-    el("p", {}, `Este link trouxe ${oQue(n, nm, np, nb)}` +
+    el("p", {}, `Este link trouxe ${oQue(n, nm, np, nb, fr)}` +
       (quando ? `, enviado em ${quando}` : "") + "."),
     el("p", { class: "dica" }, "Juntar acrescenta o que ainda não está aqui e atualiza o que já está. Nada daqui é apagado.")), [
     el("button", { type: "button", onclick: fechar }, "Agora não"),
@@ -126,6 +130,7 @@ async function perguntar(codigo) {
           ui.plano = lido.planos.find(p => PL.achar(p?.id))?.id || "";
           location.hash = "#/planos";
         } else if (!n && !nm && nb) location.hash = "#/mensal";
+        else if (!n && !nm && !np && fr) location.hash = "#/frotas";
         redesenhar();
         avisar(resumoRestauracao(r), { tempo: 9000 });
       } catch (e) {

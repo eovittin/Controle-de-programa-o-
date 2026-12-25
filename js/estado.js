@@ -24,6 +24,9 @@ export const ui = {
   mesBens: h.slice(0, 7),     // Programação mensal: o mês
   buscaBens: "",              // Programação mensal: a busca
   filtroBens: "todos",        // Programação mensal: todos, ocupados, livres ou sem motorista
+  abaFrotas: 0,               // Relação de frotas: a aba da planilha na tela
+  buscaFrotas: "",            // Relação de frotas: a busca
+  filtroFrotas: "todos",      // Relação de frotas: o filtro (frotas.js: filtros)
 };
 
 let tudo = () => {}, corpo = () => {};

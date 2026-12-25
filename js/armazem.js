@@ -1,6 +1,6 @@
 // Onde tudo fica guardado: no navegador (localStorage), numa chave só, com as
 // programações, as mobilizações, a tabela de KM vazio, a de preços, os
-// planos de mobilização e o cadastro dos bens juntos —
+// planos de mobilização, o cadastro dos bens e a relação de frotas juntos —
 // assim um backup leva tudo.
 //
 // As listas de `banco` nunca são trocadas por outras, só esvaziadas e
@@ -9,7 +9,7 @@
 
 const CHAVE = "programacao-operacao:v1";
 
-export const banco = { itens: [], mobilizacoes: [], kmvazio: null, precos: null, planos: [], bens: [] };
+export const banco = { itens: [], mobilizacoes: [], kmvazio: null, precos: null, planos: [], bens: [], frotas: null };
 
 let aoMudar = () => {};
 export const quandoMudar = fn => { aoMudar = fn; };

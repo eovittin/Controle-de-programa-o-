@@ -169,14 +169,21 @@ function colunaDe(ref) {
   return n - 1;
 }
 
+/** Tem valor (<v> ou texto em linha)? A linha só com formatação não tem. */
+const TEM_VALOR = new RegExp(`${E("v")}>|${E("is")}>`);
+
 function lerFolha(xml, compartilhados, datas, base1904) {
   const linhas = [];
-  const dados = (xml.match(new RegExp(`${E("sheetData")}[^>]*>([\\s\\S]*)${FIM("sheetData")}`)) || [])[1] || "";
+  // as linhas só aparecem dentro de <sheetData>: lê direto do XML, sem copiar
+  // o pedaço (uma aba formatada até a linha 1.048.576 passa de 150 MB)
   let proxLinha = 0;
-  for (const r of dados.matchAll(new RegExp(`${E("row")}(\\s[^>]*?)?(?:\\/>|>([\\s\\S]*?)${FIM("row")})`, "g"))) {
+  for (const r of xml.matchAll(new RegExp(`${E("row")}(\\s[^>]*?)?(?:\\/>|>([\\s\\S]*?)${FIM("row")})`, "g"))) {
     const numero = r[1] && atributo(r[1], "r");
     const idx = numero ? Number(numero) - 1 : proxLinha;
     proxLinha = idx + 1;
+    // linha sem valor (só a formatação, ou vazia) fica de fora: no meio da
+    // aba ela vira [], e as do fim nem entram
+    if (!r[2] || !TEM_VALOR.test(r[2])) continue;
     const linha = [];
     let proxCol = 0;
     for (const c of (r[2] || "").matchAll(new RegExp(`${E("c")}(\\s[^>]*?)?(?:\\/>|>([\\s\\S]*?)${FIM("c")})`, "g"))) {
