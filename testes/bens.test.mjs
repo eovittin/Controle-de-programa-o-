@@ -54,15 +54,15 @@ test("conferir o bem: número obrigatório, sem repetir o bem nem a placa", () =
   D.apagarTudo();
   assert.ok(B.conferirBem({ bem: " " }).erros.bem);
   assert.equal(B.conferirBem({ bem: "F-936" }).limpo.bem, "936", "a frota escrita no campo vira o número do bem");
-  assert.equal(B.conferirBem({ bem: "936", placa: "sas-6j12" }).limpo.placa, "SAS6J12");
-  const b = cadastrar({ bem: "936", placa: "SAS6J12", nome: "Cavalo trator", modelo: "daf xf ftt 530" });
+  assert.equal(B.conferirBem({ bem: "936", placa: "abc-1d23" }).limpo.placa, "ABC1D23");
+  const b = cadastrar({ bem: "936", placa: "ABC1D23", nome: "Cavalo trator", modelo: "daf xf ftt 530" });
   assert.equal(b.modelo, "DAF XF FTT 530");
   assert.match(B.conferirBem({ bem: "F936" }).erros.bem, /já está cadastrado/);
-  assert.match(B.conferirBem({ bem: "937", placa: "SAS6J12" }).erros.placa, /já é do bem 936/);
-  assert.deepEqual(B.conferirBem({ bem: "936", placa: "SAS6J12" }, b.id).erros, {}, "editando ele mesmo");
+  assert.match(B.conferirBem({ bem: "937", placa: "ABC1D23" }).erros.placa, /já é do bem 936/);
+  assert.deepEqual(B.conferirBem({ bem: "936", placa: "ABC1D23" }, b.id).erros, {}, "editando ele mesmo");
 
   // a frota escrita de qualquer jeito acha o bem; a placa também
-  for (const f of ["F-936", "936", "f 936", "F936", "SAS-6J12"]) assert.equal(B.acharPorFrota(f)?.id, b.id, f);
+  for (const f of ["F-936", "936", "f 936", "F936", "ABC-1D23"]) assert.equal(B.acharPorFrota(f)?.id, b.id, f);
   assert.equal(B.acharPorFrota("F-93"), null);
   assert.equal(B.frotaDoBem(b), "F-936");
 });
@@ -82,13 +82,13 @@ test("juntar a lista: o mesmo bem é atualizado e o motorista não se perde", ()
 
 test("o mês do bem junta programações, mobilizações e planos", () => {
   D.apagarTudo();
-  const b = cadastrar({ bem: "936", placa: "SAS6J12", modelo: "DAF XF FTT 530" });
-  cadastrar({ bem: "938", placa: "SBM5H22", modelo: "DAF XF FTT 530" });
+  const b = cadastrar({ bem: "936", placa: "ABC1D23", modelo: "DAF XF FTT 530" });
+  cadastrar({ bem: "938", placa: "ABC2E34", modelo: "DAF XF FTT 530" });
   const prog = (campos) => D.criar(D.conferir({ categoria: "viagem", ...campos }).limpo)[0];
   const feita = prog({ frota: "936", atividade: "Levar à oficina", data: "2026-12-03" });
   D.concluir(feita.id, "2026-12-03");
   const viagem = prog({ frota: "F-936", atividade: "Viagem para Natal", data: "2026-12-23", responsavel: "Fulano" });
-  const longa = prog({ frota: "SAS6J12", atividade: "Carregamento em Fortaleza", data: "2026-12-29", dataFim: "2027-01-02" });
+  const longa = prog({ frota: "ABC1D23", atividade: "Carregamento em Fortaleza", data: "2026-12-29", dataFim: "2027-01-02" });
   const cancelada = prog({ frota: "936", atividade: "Lavagem", data: "2026-12-24" });
   D.cancelar(cancelada.id, "não precisa");
   prog({ frota: "700", atividade: "Revisão", data: "2026-12-10" });
@@ -147,7 +147,7 @@ test("o mês do bem junta programações, mobilizações e planos", () => {
   const pl = MS.planilha(B.todos(), "2026-12", ref);
   assert.equal(pl.colunas[0], "Bem");
   assert.equal(pl.linhas.length, 6);
-  assert.deepEqual(pl.linhas[1].slice(0, 9), ["936", "SAS6J12", "", "DAF XF FTT 530", "Ciclano", "12/12/2026", "sem data de saída",
+  assert.deepEqual(pl.linhas[1].slice(0, 9), ["936", "ABC1D23", "", "DAF XF FTT 530", "Ciclano", "12/12/2026", "sem data de saída",
     "Mobilização", "Parque eólico"]);
   assert.deepEqual(pl.linhas.at(-1).slice(0, 1).concat(pl.linhas.at(-1).slice(-1)), ["938", "Livre no mês"]);
 });
@@ -166,7 +166,7 @@ test("a mobilização desmobilizada some depois da saída", () => {
 
 test("o cadastro vai no backup e no link, e backup antigo não apaga os bens", () => {
   D.apagarTudo();
-  cadastrar({ bem: "936", placa: "SAS6J12", motorista: "Fulano" });
+  cadastrar({ bem: "936", placa: "ABC1D23", motorista: "Fulano" });
   const copia = D.backup();
   assert.equal(JSON.parse(copia).bens.length, 1);
 

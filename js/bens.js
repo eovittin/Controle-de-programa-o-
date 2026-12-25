@@ -15,7 +15,7 @@ const agora = () => new Date().toISOString();
 export const frotaDoBem = b => normalizaFrota(b.bem);
 
 /** A frota ou a placa sem o que muda de quem digita: "F-936", "f 936" e
- *  "936" viram "F936"; "SAS-6J12" vira "SAS6J12". */
+ *  "936" viram "F936"; "ABC-1D23" vira "ABC1D23". */
 export function chave(v) {
   const t = texto(v, 40).toUpperCase().replace(/[\s.\-_/]/g, "");
   return /^\d+$/.test(t) ? "F" + t.replace(/^0+(?=\d)/, "") : t;

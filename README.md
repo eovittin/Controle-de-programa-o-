@@ -22,6 +22,7 @@ colorida no seu dia.
 | **Dados e backup** | Baixar e restaurar o backup, exportar para o Excel e apagar tudo. |
 | **Plano de mobilização** | O plano da engenharia, carreta por carreta, com o valor de cada uma (R$/km do conjunto × KM) e a **otimização de carga**: tirar carretas e ver a economia em R$. Ver [Plano de mobilização](#plano-de-mobilização). |
 | **Programação mensal** | O cadastro dos bens da frota (bem, placa, nome do bem, modelo e motorista) e o mês de cada um num quadro, dia a dia. Tocar no bem mostra o modelo, o motorista e as próximas programações do mês. Ver [Programação mensal](#programação-mensal). |
+| **Relação de frotas** | A planilha da relação de frotas (.xlsx) aberta no site: os números do alto (aluguel e particular, contrato não cadastrado, em posse de outra unidade, motoristas, inoperantes), uma tabela por aba com busca e filtros, e a **ficha do bem** com o conjunto — o motorista e as carretas. Ver [Relação de frotas](#relação-de-frotas). |
 
 Em todas: a **busca** (frota, o que fazer, onde, responsável — sem precisar de
 acento) e o filtro de **categoria**. O **+ Nova** fica no alto; a tecla **N**
@@ -344,7 +345,7 @@ O cadastro dos **bens** da frota (os cavalos) e o que cada um tem no mês.
   *CAVALO TRATOR*), o **modelo** e o **motorista**. O número do bem é o da
   frota no resto do site: o bem **936** é a **F-936** das programações, das
   mobilizações e dos planos (e a placa também serve: uma programação com a
-  frota *SAS6J12* cai no bem da placa).
+  frota *ABC1D23* cai no bem da placa).
 - **Colar do Excel**: selecione na planilha as linhas da lista, com o
   cabeçalho (*Bem, Placa, Nome do Bem, Modelo* — e *Motorista*, se tiver),
   copie e cole. Ou **Abrir planilha** (.xlsx ou .csv). As colunas podem estar
@@ -375,6 +376,43 @@ O cadastro dos **bens** da frota (os cavalos) e o que cada um tem no mês.
 - O cadastro fica no navegador como o resto, vai no backup e no **Enviar
   para outro aparelho**.
 
+## Relação de frotas
+
+A planilha da **relação de frotas** do Excel, aberta no site — sem copiar
+nada à mão. **Carregar planilha (.xlsx)** e pronto: para atualizar, carregue
+a planilha nova (ela troca a de antes).
+
+- **As abas que o site reconhece**, pelo nome ou pelo cabeçalho: a
+  **relação geral** (*Bem, Placa, Nome do Bem, Categoria, Contrato de
+  Arrendamento, Em posse, Ação…*), a de **cavalos** (com o *Modelo*), a de
+  **implementos** (com a *Metragem*) e o **homem × frota** (*Nome, Função,
+  Frota, Modelo, Carreta 1, Carreta 2…*). Outra aba com tabela aparece também,
+  do jeito que está. A linha do cabeçalho pode estar mais abaixo (com um
+  título em cima); as linhas e colunas vazias, as contas zeradas
+  (*CtaCont*) e as listas de escolha ao lado do homem × frota ficam de fora.
+- **Os números do alto** (da relação geral; sem ela, das abas de cavalos e
+  implementos): bens (cavalos e implementos), **aluguel × particular**,
+  **contrato não cadastrado**, **em posse de outra unidade** (a coluna *Em
+  posse* diferente da maioria) e onde, **motoristas** e **frotas sem
+  motorista**, **inoperantes**. Tocar no número mostra os bens dele.
+- **A tabela**: uma aba por vez, o bem na frente (fica à vista quando a
+  tabela rola para o lado), na ordem do número do bem. **Busca** em qualquer
+  coluna, sem acento — a placa com ou sem traço, e *F-936* acha o bem 936 —, e
+  **filtros**: contrato não cadastrado, em posse de outra unidade,
+  inoperantes, com ação, por categoria, sem motorista. As cores: aluguel em
+  azul, particular em roxo, contrato OK em verde, *não cadastrado* em
+  laranja, inoperante em vermelho. **Excel** baixa o que está na tela (.xlsx).
+- **Tocar no bem** abre a ficha: tudo o que as abas dizem dele (o que uma aba
+  diz diferente da outra aparece com o nome da aba) e o **conjunto** — o
+  motorista e as carretas do homem × frota, cada uma com a placa e o nome;
+  na carreta, **quem puxa**. **+ Programar** abre uma programação já com a
+  frota e o motorista.
+- **Fica só no navegador**: a planilha é lida no próprio navegador (nada vai
+  para a internet nem para o GitHub) e guardada como o resto — vai no
+  backup e no **Enviar para outro aparelho**. Ao restaurar *juntando*, a
+  relação do backup só entra se aqui não tem nenhuma ou se a dele é mais
+  nova. **Tirar a relação deste navegador**, no pé da tela, apaga só ela.
+
 ## Onde ficam os dados
 
 Tudo fica **no navegador de quem usa** (`localStorage`). Ninguém mais vê, e
@@ -390,8 +428,8 @@ nada vai para a internet. Por isso:
 - em janela anônima o navegador não guarda (o site avisa).
 
 O backup é um arquivo `.json`, com tudo: as programações, as mobilizações, o
-controle de KM vazio, a tabela de preços, os planos de mobilização e o
-cadastro dos bens.
+controle de KM vazio, a tabela de preços, os planos de mobilização, o
+cadastro dos bens e a relação de frotas.
 *Restaurar (juntar)* acrescenta o que não existe e atualiza o que já existe;
 *Restaurar (substituir tudo)* troca tudo pelo que está no arquivo (um backup
 de antes das mobilizações, dos planos ou do cadastro dos bens não mexe neles).
@@ -399,7 +437,7 @@ de antes das mobilizações, dos planos ou do cadastro dos bens não mexe neles)
 Depois da primeira visita o site abre **sem internet** (`sw.js`), e no celular
 dá para instalá-lo na tela inicial ("Adicionar à tela de início"). Com
 internet, cada abertura já pega a versão mais nova do site; a cópia guardada
-só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v24*).
+só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v26*).
 
 ## Publicação (GitHub Pages)
 
@@ -448,12 +486,14 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/bens.js` | o cadastro dos bens: conferir, juntar a lista do Excel, backup |
 | `js/mensal.js` | o mês de cada bem: junta programações, mobilizações e planos da frota; a planilha do mês |
 | `js/tela-mensal.js` | a tela Programação mensal, a ficha do bem e as caixas de bem e de colar a lista |
+| `js/frotas.js` | a relação de frotas: reconhece as abas da planilha, os números, os filtros, a ficha e o conjunto do bem |
+| `js/tela-frotas.js` | a tela Relação de frotas, a ficha do bem e carregar a planilha |
 | `js/caixas.js` | as caixas: nova/editar, ficha, concluir, cancelar, confirmar |
 | `js/comum.js` | o que as telas dividem: filtros e a linha de um item |
 | `js/estado.js` | o que a tela está mostrando (mês, dia, filtros) |
 | `js/ui.js`, `js/util.js` | ícones, avisos, datas |
 | `sw.js` | deixa o site abrir sem internet |
-| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas, KM vazio, preços, KM só por BR, planos de mobilização e programação mensal) e do site (versão e arquivos do `sw.js`) |
+| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas, KM vazio, preços, KM só por BR, planos de mobilização, programação mensal e relação de frotas) e do site (versão e arquivos do `sw.js`) |
 | `testes/arquivos/` | uma planilha de exemplo para os testes |
 
 Mudou algum arquivo do site? Suba a `VERSAO` em `sw.js` **e** em `js/app.js`

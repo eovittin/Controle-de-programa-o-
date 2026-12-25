@@ -249,7 +249,7 @@ const motoristasSugeridos = () => [...new Set([...B.motoristas(), ...M.sugestoes
 export function abrirBem(b = null, padrao = {}, foco = b ? "" : "bem") {
   const base = b || { nome: "CAVALO TRATOR", ...padrao };
   const bem = entrada("bem", base.bem, { placeholder: "Ex.: 936", maxlength: 20, autofocus: foco === "bem" });
-  const placa = entrada("placa", base.placa, { placeholder: "Ex.: SAS6J12", maxlength: 12, class: "maiusculas" });
+  const placa = entrada("placa", base.placa, { placeholder: "Ex.: ABC1D23", maxlength: 12, class: "maiusculas" });
   const nome = entrada("nome", base.nome, { list: "sug-nome-bem", maxlength: 60, class: "maiusculas" });
   const modelo = entrada("modelo", base.modelo, { list: "sug-modelo-bem", placeholder: "Ex.: DAF XF FTT 530", maxlength: 60, class: "maiusculas" });
   const motorista = entrada("motorista", base.motorista, { list: "sug-motorista-bem", placeholder: "Nome do motorista",
@@ -329,7 +329,7 @@ function adicionar(r) {
 
 function abrirColar() {
   const area = el("textarea", { id: "f-colar", rows: 8, class: "colar", spellcheck: "false", autofocus: true,
-    placeholder: "Bem\tPlaca\tNome do Bem\tModelo\n936\tSAS6J12\tCAVALO TRATOR\tDAF XF FTT 530" });
+    placeholder: "Bem\tPlaca\tNome do Bem\tModelo\n936\tABC1D23\tCAVALO TRATOR\tDAF XF FTT 530" });
   const resumo = el("div", { class: "resumo-colar", role: "status" });
   const botao = el("button", { type: "button", class: "primario", disabled: true, onclick: () => adicionar(lido) }, "Adicionar");
   let lido = { bens: [], ignoradas: 0 };
