@@ -337,11 +337,25 @@ const letraDe = i => {
   return s;
 };
 
-/** Um .xlsx com uma aba: o cabeçalho em negrito e preso no alto, as datas
- *  como data e os números como número. */
-export async function gerarXlsx({ aba = "Planilha", colunas, linhas }) {
-  const nomeAba = (String(aba).replace(/[[\]:*?/\\]/g, " ").replace(/\s+/g, " ").trim() || "Planilha").slice(0, 31);
+/** O nome da aba como o Excel aceita: sem [ ] : * ? / \, até 31 letras, sem repetir. */
+function nomesDasAbas(nomes) {
+  const vistos = new Set();
+  return nomes.map(n => {
+    const base = (String(n).replace(/[[\]:*?/\\]/g, " ").replace(/\s+/g, " ").trim() || "Planilha").slice(0, 31);
+    let nome = base, k = 2;
+    while (vistos.has(nome.toLowerCase())) nome = `${base.slice(0, 27)} (${k++})`;
+    vistos.add(nome.toLowerCase());
+    return nome;
+  });
+}
+
+/** Uma aba: as linhas com o cabeçalho em negrito e congelado. A célula
+ *  { minutos } vira duração ([h]:mm, que soma no Excel); número fica número;
+ *  texto de data ou número em português vira data ou número. */
+function folha({ colunas, linhas }) {
   const celula = (ref, t, cabecalho = false) => {
+    if (t && typeof t === "object" && Number.isFinite(t.minutos)) return `<c r="${ref}" s="4"><v>${t.minutos / 1440}</v></c>`;
+    if (typeof t === "number" && Number.isFinite(t) && !cabecalho) return `<c r="${ref}"><v>${t}</v></c>`;
     const s = String(t ?? "");
     if (s === "") return "";
     if (!cabecalho) {
@@ -352,41 +366,53 @@ export async function gerarXlsx({ aba = "Planilha", colunas, linhas }) {
     }
     return `<c r="${ref}" t="inlineStr"${cabecalho ? ' s="2"' : ""}><is><t xml:space="preserve">${escapar(s)}</t></is></c>`;
   };
+  const largo = v => v && typeof v === "object" ? 8 : String(v ?? "").length + 2;
   const todas = [colunas, ...linhas];
-  const larguras = colunas.map((c, i) => Math.min(50, Math.max(8, ...todas.slice(0, 500).map(l => String(l[i] ?? "").length + 2))));
+  const larguras = colunas.map((c, i) => Math.min(50, Math.max(8, ...todas.slice(0, 500).map(l => largo(l[i])))));
   const dados = todas.map((l, r) => `<row r="${r + 1}">${l.map((v, i) => celula(letraDe(i) + (r + 1), v, r === 0)).join("")}</row>`).join("");
-  const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+  return `<worksheet ${NS_PLANILHA}>` +
+    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    `<cols>${larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` +
+    `<sheetData>${dados}</sheetData></worksheet>`;
+}
+const NS_PLANILHA = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+
+/** A planilha .xlsx: uma aba ({ aba, colunas, linhas }) ou várias
+ *  ({ abas: [{ aba, colunas, linhas }] }). */
+export async function gerarXlsx({ aba = "Planilha", colunas, linhas, abas = null }) {
+  const lista = abas?.length ? abas : [{ aba, colunas, linhas }];
+  const nomes = nomesDasAbas(lista.map(a => a.aba ?? "Planilha"));
+  const NS = NS_PLANILHA;
   const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
   const TIPO = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+  const n = lista.length;
   return montarZip([
     ["[Content_Types].xml", XML + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
       '<Default Extension="xml" ContentType="application/xml"/>' +
       `<Override PartName="/xl/workbook.xml" ContentType="${TIPO}.sheet.main+xml"/>` +
-      `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="${TIPO}.worksheet+xml"/>` +
+      lista.map((_, k) => `<Override PartName="/xl/worksheets/sheet${k + 1}.xml" ContentType="${TIPO}.worksheet+xml"/>`).join("") +
       `<Override PartName="/xl/styles.xml" ContentType="${TIPO}.styles+xml"/></Types>`],
     ["_rels/.rels", XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       `<Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ["xl/workbook.xml", XML + `<workbook ${NS} xmlns:r="${REL}"><sheets>` +
-      `<sheet name="${escapar(nomeAba)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      nomes.map((nome, k) => `<sheet name="${escapar(nome)}" sheetId="${k + 1}" r:id="rId${k + 1}"/>`).join("") + "</sheets></workbook>"],
     ["xl/_rels/workbook.xml.rels", XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-      `<Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/>` +
-      `<Relationship Id="rId2" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
+      lista.map((_, k) => `<Relationship Id="rId${k + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${k + 1}.xml"/>`).join("") +
+      `<Relationship Id="rId${n + 1}" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
     ["xl/styles.xml", XML + `<styleSheet ${NS}>` +
-      '<numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/></numFmts>' +
+      '<numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/><numFmt numFmtId="165" formatCode="[h]:mm"/></numFmts>' +
       '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
       '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
       '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
       '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
       '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
-      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>' +
+      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>' +
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
-    ["xl/worksheets/sheet1.xml", XML + `<worksheet ${NS}>` +
-      '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
-      `<cols>${larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` +
-      `<sheetData>${dados}</sheetData></worksheet>`],
+    ...lista.map((a, k) => [`xl/worksheets/sheet${k + 1}.xml`, XML + folha(a)]),
   ]);
 }

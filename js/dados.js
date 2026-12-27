@@ -15,6 +15,7 @@ import * as P from "./precos.js";
 import * as PL from "./planos.js";
 import * as B from "./bens.js";
 import * as FR from "./frotas.js";
+import * as H from "./horas.js";
 
 export { quandoMudar } from "./armazem.js";
 export { normalizaFrota };
@@ -82,6 +83,7 @@ export function carregar() {
   troca(banco.planos, PL.sanear(lido?.planos).bons);
   troca(banco.bens, B.sanear(lido?.bens).bons);
   banco.frotas = FR.sanear(lido?.frotas);
+  banco.horas = H.sanear(lido?.horas).horas;
   return itens;
 }
 
@@ -369,7 +371,7 @@ export function devolver({ it, pos }) {
 }
 
 /** Apaga tudo: as programações, as mobilizações, as tabelas, os planos, o
- *  cadastro dos bens e a relação de frotas. */
+ *  cadastro dos bens, a relação de frotas e as horas extras. */
 export function apagarTudo() {
   troca(itens, []);
   troca(banco.mobilizacoes, []);
@@ -378,13 +380,14 @@ export function apagarTudo() {
   troca(banco.planos, []);
   troca(banco.bens, []);
   banco.frotas = null;
+  H.apagar();
   salvar();
 }
 
 // ── backup e planilha ────────────────────────────────────────────────────────
 
 export const backup = () => JSON.stringify({ app: "programacao-operacao", versao: 1, exportadoEm: agora(),
-  itens, mobilizacoes: banco.mobilizacoes, kmvazio: banco.kmvazio, precos: banco.precos, planos: banco.planos, bens: banco.bens, frotas: banco.frotas }, null, 2);
+  itens, mobilizacoes: banco.mobilizacoes, kmvazio: banco.kmvazio, precos: banco.precos, planos: banco.planos, bens: banco.bens, frotas: banco.frotas, horas: banco.horas }, null, 2);
 
 const STATUS = ["programada", "andamento", "concluida", "cancelada"];
 
@@ -459,10 +462,13 @@ export function restaurarBackup(textoArquivo, substituir = false) {
   // a relação de frotas: a foto da planilha; entra se aqui não tem ou se a
   // do backup é mais nova (ver FR.receber)
   const frotas = lido?.frotas ? FR.receber(lido.frotas, substituir) : "";
+  // as horas extras: backup antigo, sem elas, não mexe nas daqui
+  const hs = lido?.horas && typeof lido.horas === "object" ? H.receber(lido.horas, substituir) : { novos: 0, atualizados: 0, ignorados: 0 };
   salvar();
   return { novos, atualizados, ignorados, ...mob, kmVazio, precos,
     planosNovos: pl.novos, planosAtualizados: pl.atualizados, planosIgnorados: pl.ignorados,
-    bensNovos: bs.novos, bensAtualizados: bs.atualizados, bensIgnorados: bs.ignorados, frotas };
+    bensNovos: bs.novos, bensAtualizados: bs.atualizados, bensIgnorados: bs.ignorados, frotas,
+    horasNovas: hs.novos, horasAtualizadas: hs.atualizados, horasIgnoradas: hs.ignorados };
 }
 
 /** A lista em CSV para o Excel. */

@@ -33,6 +33,11 @@ export const ui = {
   abaFrotas: 0,               // Relação de frotas: a aba da planilha na tela
   buscaFrotas: "",            // Relação de frotas: a busca
   filtroFrotas: "todos",      // Relação de frotas: o filtro (frotas.js: filtros)
+  editarFrotas: false,        // Relação de frotas: a tabela em edição (cada célula vira campo)
+  dispTudo: false,            // Relação de frotas: os disponíveis, a lista inteira (senão, os primeiros)
+  horasAba: "lancar",         // Controle de horas extras: lancar, resumo ou exportar
+  horasMes: h.slice(0, 7),    // Controle de horas extras: o mês
+  horasMotorista: "",         // Controle de horas extras: o motorista (vazio, todos)
 };
 
 let tudo = () => {}, corpo = () => {};

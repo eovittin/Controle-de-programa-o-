@@ -6,9 +6,14 @@ Agenda de programação da operação: o que cada frota faz, em que dia e hora,
 quem faz, e o que atrasou. É um site estático, que roda inteiro no navegador
 e é publicado pelo GitHub Pages. Não precisa de servidor nem de conta em nada.
 
-O visual segue o da agenda do site [gestaomkt](https://zodkaps.github.io/gestaomkt/#/movimentacoes):
-menu lateral azul-marinho, cartões brancos e cada item como uma etiqueta
-colorida no seu dia.
+O visual usa as **cores e a marca da Makro Engenharia**: o azul e o
+azul-marinho da Makro, o "X" vermelho da marca no alto do menu (e no ícone),
+a foto do caminhão da Makro por baixo do menu e os guindastes de marca
+d'água no canto da tela. Cartões brancos e cada item como uma etiqueta
+colorida no seu dia. A marca do menu e do ícone (`logo.svg`) é um redesenho
+a partir das fotos — para usar o arquivo oficial, é só trocar o `logo.svg` e
+o desenho `marca-x` do `index.html`. As fotos ficam em `img/` e, como o resto
+do site, são públicas no GitHub Pages.
 
 ## As telas
 
@@ -22,15 +27,16 @@ colorida no seu dia.
 | **Dados e backup** | Baixar e restaurar o backup, exportar para o Excel e apagar tudo. |
 | **Plano de mobilização** | O plano da engenharia, carreta por carreta, com o valor de cada uma (R$/km do conjunto × KM) e a **otimização de carga**: tirar carretas e ver a economia em R$. Ver [Plano de mobilização](#plano-de-mobilização). |
 | **Programação mensal** | O cadastro dos bens da frota (bem, placa, nome do bem, modelo e motorista) e o mês de cada um num quadro, dia a dia. Tocar no bem mostra o modelo, o motorista e as próximas programações do mês. Ver [Programação mensal](#programação-mensal). |
-| **Relação de frotas** | A planilha da relação de frotas (.xlsx) aberta no site: os números do alto (aluguel e particular, contrato não cadastrado, em posse de outra unidade, motoristas, inoperantes), uma tabela por aba com busca e filtros, e a **ficha do bem** com o conjunto — o motorista e as carretas. Ver [Relação de frotas](#relação-de-frotas). |
+| **Relação de frotas** | A planilha da relação de frotas (.xlsx) aberta no site: os números do alto (aluguel e particular, contrato não cadastrado, em posse de outra unidade, **disponíveis**, motoristas, inoperantes), uma tabela por aba com busca e filtros, a **ficha do bem** com o conjunto — o motorista e as carretas — e **editar** aqui (o bem, a tabela, linhas e colunas). No homem × frota, quem está **disponível**. Ver [Relação de frotas](#relação-de-frotas). |
+| **Controle de horas extras** | Cada dia de cada motorista (entrada, saída, intervalo): o site conta as horas trabalhadas, a jornada e as **extras a 50% e a 100%** (domingo e feriado). Resumo por motorista e **Exportar Excel**. Ver [Controle de horas extras](#controle-de-horas-extras). |
 
 Nas três: a **busca** (frota, o que fazer, onde, responsável — sem precisar de
 acento) e os filtros de **categoria** e de **situação** (em aberto, atrasadas,
 concluídas, canceladas). Os outros painéis também têm busca e filtros: as
 Mobilizações (mês e situação), o Controle de KM vazio (frota, mês e tipo do
 conjunto), o Plano de mobilização (rota e situação da carreta), a Programação
-mensal e a Relação de frotas. Só *Dados e backup* não tem, porque não tem
-lista. O **+ Nova** fica no alto; a tecla **N**
+mensal, a Relação de frotas e o Controle de horas extras (mês e motorista).
+Só *Dados e backup* não tem, porque não tem lista. O **+ Nova** fica no alto; a tecla **N**
 também abre.
 
 ## Uma programação
@@ -425,11 +431,64 @@ a planilha nova (ela troca a de antes).
   motorista e as carretas do homem × frota, cada uma com a placa e o nome;
   na carreta, **quem puxa**. **+ Programar** abre uma programação já com a
   frota e o motorista.
+- **Editar**: na ficha, **Editar** abre as linhas do bem em cada aba (relação
+  geral, cavalos, implementos, homem × frota), com todos os campos, e salva
+  de uma vez; o bem que não está na relação ganha **Pôr na relação**. Linha
+  sem bem (o motorista sem frota) abre direto para editar. **Editar tabela**
+  (na barra) faz de cada célula um campo: muda e sai, salva sozinho; **Enter**
+  desce para a linha de baixo, como no Excel; **×** tira a linha (com
+  *Desfazer*). **+ Linha** e **+ Coluna** ficam no pé da tabela: a coluna
+  nova entra no fim, vazia, e a tabela já abre em edição para preencher; o
+  **✎** no título renomeia ou tira a coluna (a do bem só muda o nome — é por
+  ela que o site acha cada bem). As listas de escolha sugerem o que já está
+  na coluna (categoria, status, função) e, nas carretas, os implementos. O
+  pé da tela diz quando a relação foi editada; carregar a planilha de novo
+  troca tudo pela planilha (o site avisa antes).
+- **Disponíveis** (no homem × frota, e no número *Frotas disponíveis* do
+  alto): os **cavalos sem motorista**, os **implementos que nenhum conjunto
+  puxa** (não estão em nenhuma coluna *Carreta*) e os **motoristas sem
+  frota** (ou com a frota inoperante). O inoperante não conta como
+  disponível: aparece à parte, no pé do cartão. O que está em posse de outra
+  unidade vem marcado. Tocar no bem abre a ficha; tocar no motorista abre a
+  linha dele para dar uma frota.
 - **Fica só no navegador**: a planilha é lida no próprio navegador (nada vai
   para a internet nem para o GitHub) e guardada como o resto — vai no
   backup e no **Enviar para outro aparelho**. Ao restaurar *juntando*, a
   relação do backup só entra se aqui não tem nenhuma ou se a dele é mais
-  nova. **Tirar a relação deste navegador**, no pé da tela, apaga só ela.
+  nova (carregada ou editada depois). **Tirar a relação deste navegador**,
+  no pé da tela, apaga só ela.
+
+## Controle de horas extras
+
+Cada dia de cada motorista: **Lançar horas** (no alto) pede o dia, o
+motorista, a frota, a **entrada**, a **saída** e o **intervalo**, e mostra a
+conta enquanto escreve.
+
+- **A conta**: trabalhado = saída − entrada − intervalo (saída antes da
+  entrada passa da meia-noite); o que passa da **jornada do dia** é hora
+  extra — **a 50%** nos dias comuns, **a 100%** no domingo e no feriado. O
+  dia que ficou abaixo da jornada aparece em laranja (não desconta das
+  extras). Em *Jornada do dia e percentual* dá para mudar a jornada só
+  daquele dia e forçar 50% ou 100%.
+- **Jornada e feriados**: a jornada de cada dia da semana (de início, segunda
+  a sexta 8h, sábado 4h, domingo 0) e os **feriados do estado e da cidade**.
+  Os nacionais já contam (com a Sexta-feira Santa). Mudou? As horas são
+  recontadas.
+- **Lançamentos**: o mês (‹ ›) e o motorista; os números do alto (extras no
+  mês, a 50%, a 100%, horas trabalhadas, motoristas) e a tabela com o total.
+  Tocar na linha edita ou apaga (com *Desfazer*). **Salvar e lançar outro**
+  abre o próximo no mesmo dia.
+- **Resumo por motorista**: dias, horas trabalhadas, extras a 50% e a 100%, o
+  total (também em decimal) e as horas abaixo da jornada. Tocar no motorista
+  mostra os lançamentos dele.
+- **Exportar Excel**: escolha o período (um mês, ou de um dia a outro), o
+  motorista (ou todos) e o que vai na planilha — **Lançamentos** e/ou
+  **Resumo por motorista**, cada um numa aba, com a linha de total. As horas
+  vão como **duração** (`[h]:mm`, soma no Excel) e também em decimal, para
+  multiplicar pelo valor da hora.
+- Os motoristas do **homem × frota** (Relação de frotas) aparecem como
+  sugestão, e a frota vem sozinha. Tudo fica neste navegador e vai no backup
+  e no link para outro aparelho.
 
 ## Onde ficam os dados
 
@@ -447,7 +506,7 @@ nada vai para a internet. Por isso:
 
 O backup é um arquivo `.json`, com tudo: as programações, as mobilizações, o
 controle de KM vazio, a tabela de preços, os planos de mobilização, o
-cadastro dos bens e a relação de frotas.
+cadastro dos bens, a relação de frotas e as horas extras.
 *Restaurar (juntar)* acrescenta o que não existe e atualiza o que já existe;
 *Restaurar (substituir tudo)* troca tudo pelo que está no arquivo (um backup
 de antes das mobilizações, dos planos ou do cadastro dos bens não mexe neles).
@@ -455,7 +514,7 @@ de antes das mobilizações, dos planos ou do cadastro dos bens não mexe neles)
 Depois da primeira visita o site abre **sem internet** (`sw.js`), e no celular
 dá para instalá-lo na tela inicial ("Adicionar à tela de início"). Com
 internet, cada abertura já pega a versão mais nova do site; a cópia guardada
-só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v26*).
+só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v28*).
 
 ## Publicação (GitHub Pages)
 
@@ -480,8 +539,9 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | arquivo | o que é |
 |---|---|
 | `index.html` | a página: menu, topo e a barra de baixo do celular |
-| `css/estilo.css` | o visual, claro e escuro, computador, celular e impressão |
-| `js/app.js` | o começo: escolhe a tela pelo endereço (`#/agenda`, `#/semana`, `#/lista`, `#/mobilizacoes`, `#/kmvazio`, `#/dados`, `#/planos`, `#/mensal`), tema e atalhos |
+| `css/estilo.css` | o visual nas cores da Makro, claro e escuro, computador, celular e impressão |
+| `logo.svg`, `img/` | o ícone (a marca da Makro) e as fotos de fundo: o caminhão (menu) e os guindastes (marca d'água) |
+| `js/app.js` | o começo: escolhe a tela pelo endereço (`#/agenda`, `#/semana`, `#/lista`, `#/mobilizacoes`, `#/kmvazio`, `#/dados`, `#/planos`, `#/mensal`, `#/frotas`, `#/horas`), tema e atalhos |
 | `js/armazem.js` | onde tudo fica guardado no navegador |
 | `js/dados.js` | as programações: situações, conferir o formulário, remarcar, concluir; e o backup e o CSV |
 | `js/mobilizacoes.js` | as mobilizações e as frotas delas: situações, conferir, histórico, backup e CSV |
@@ -504,19 +564,21 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/bens.js` | o cadastro dos bens: conferir, juntar a lista do Excel, backup |
 | `js/mensal.js` | o mês de cada bem: junta programações, mobilizações e planos da frota; a planilha do mês |
 | `js/tela-mensal.js` | a tela Programação mensal, a ficha do bem e as caixas de bem e de colar a lista |
-| `js/frotas.js` | a relação de frotas: reconhece as abas da planilha, os números, os filtros, a ficha e o conjunto do bem |
-| `js/tela-frotas.js` | a tela Relação de frotas, a ficha do bem e carregar a planilha |
+| `js/frotas.js` | a relação de frotas: reconhece as abas da planilha, os números, os filtros, a ficha e o conjunto do bem, os disponíveis e editar (células, linhas, colunas) |
+| `js/tela-frotas.js` | a tela Relação de frotas, a ficha do bem, editar, os disponíveis e carregar a planilha |
+| `js/horas.js` | as horas extras: a conta (jornada, feriados, 50% e 100%), lançamentos, resumo, as abas do Excel e o backup |
+| `js/tela-horas.js` | a tela Controle de horas extras: lançamentos, resumo, jornada e feriados, exportar Excel |
 | `js/caixas.js` | as caixas: nova/editar, ficha, concluir, cancelar, confirmar |
 | `js/comum.js` | o que as telas dividem: filtros e a linha de um item |
 | `js/estado.js` | o que a tela está mostrando (mês, dia, filtros) |
 | `js/ui.js`, `js/util.js` | ícones, avisos, datas |
 | `sw.js` | deixa o site abrir sem internet |
-| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas, KM vazio, preços, KM só por BR, planos de mobilização, programação mensal e relação de frotas) e do site (versão e arquivos do `sw.js`) |
+| `testes/*.test.mjs` | os testes das contas (programações, mobilizações, planilhas, KM vazio, preços, KM só por BR, planos de mobilização, programação mensal, relação de frotas e horas extras) e do site (versão e arquivos do `sw.js`) |
 | `testes/arquivos/` | uma planilha de exemplo para os testes |
 
 Mudou algum arquivo do site? Suba a `VERSAO` em `sw.js` **e** em `js/app.js`
-(o teste confere que são iguais) e, se criou arquivo em `js/`, acrescente-o na
-lista do `sw.js` (o teste também confere). Até a v21 o site abria primeiro a
+(o teste confere que são iguais) e, se criou arquivo em `js/` ou em `img/`,
+acrescente-o na lista do `sw.js` (o teste também confere). Até a v21 o site abria primeiro a
 cópia guardada; quem vem de lá recarrega sozinho uma vez ao receber a v22.
 
 ## Testes

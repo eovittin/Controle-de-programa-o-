@@ -4,8 +4,10 @@
 //
 // A planilha não vai para o GitHub (lá o site é público, e ela tem placas e
 // nomes): fica guardada só neste navegador, como o resto, e vai junto no
-// backup e no link para outro aparelho. Cada carga troca a relação inteira:
-// é a foto da planilha, não um cadastro editado aqui.
+// backup e no link para outro aparelho. Cada carga troca a relação inteira
+// (é a foto da planilha), mas dá para corrigir e completar aqui: mudar as
+// células, acrescentar e tirar linhas e colunas. O que muda aqui fica
+// marcado (editadaEm) e vale no backup como a versão mais nova.
 //
 // As abas são reconhecidas pelo nome e pelo cabeçalho, e as colunas pelo
 // título (sem acento, maiúscula ou espaço sobrando): mudar a ordem das
@@ -332,6 +334,170 @@ export function ficha(rel, bem) {
   return { bem: bemComoNaPlanilha, chave: k, abas: [...new Set(achou.map(a => a.aba.nome))], campos, dirige, puxa };
 }
 
+// ── quem está livre (pelo homem × frota) ─────────────────────────────────────
+
+/** Os cavalos sem motorista, os implementos que nenhum conjunto puxa e os
+ *  motoristas sem frota (ou com a frota inoperante). O bem inoperante não
+ *  está livre: vem à parte (todos, com conjunto ou não). null sem a aba
+ *  homem × frota. Cada bem: { bem, placa, nome, posse (a outra unidade, se
+ *  está lá), carretas }; cada motorista: { nome, funcao, frota, motivo, i, r }
+ *  (i e r: a aba e a linha dele). */
+export function disponiveis(rel) {
+  const mot = rel.abas.map((aba, i) => ({ aba, i })).filter(x => x.aba.tipo === "motoristas");
+  if (!mot.length) return null;
+  const dirigidos = new Set(), atrelados = new Set(), semMotorista = new Map(), linhas = [];
+  for (const { aba, i } of mot) {
+    const jf = colunaDoBem(aba), jn = coluna(aba, "nome"), jfun = coluna(aba, "funcao"), jcs = carretas(aba);
+    aba.linhas.forEach((l, r) => {
+      const frota = jf >= 0 ? l[jf] : "", nome = jn >= 0 ? l[jn] : "", funcao = jfun >= 0 ? l[jfun] : "";
+      const cs = jcs.map(j => l[j]).filter(Boolean);
+      for (const c of cs) atrelados.add(chave(c));
+      if (frota && nome) dirigidos.add(chave(frota));
+      else if (frota) semMotorista.set(chave(frota), { frota, carretas: cs });
+      linhas.push({ frota, nome, funcao, i, r });
+    });
+  }
+  const cavalos = [], implementos = [], inoperantes = [], parados = new Set(), vistos = new Set();
+  for (const aba of abasDeBens(rel)) {
+    const jb = colunaDoBem(aba), js = coluna(aba, "status"), jp = coluna(aba, "em posse");
+    const jpl = coluna(aba, "placa"), jnb = coluna(aba, "nome do bem"), fora = foraDeCasa(aba);
+    if (jb < 0) continue;
+    for (const l of aba.linhas) {
+      const k = l[jb] ? chave(l[jb]) : "";
+      if (!k || vistos.has(k)) continue;
+      vistos.add(k);
+      const cavalo = ehCavalo(aba, l), parado = js >= 0 && inoperante(l[js]);
+      const item = { bem: l[jb], placa: jpl >= 0 ? l[jpl] : "", nome: jnb >= 0 ? l[jnb] : "", posse: fora(l) ? l[jp] : "",
+        carretas: cavalo ? semMotorista.get(k)?.carretas || [] : [] };
+      if (parado) { parados.add(k); inoperantes.push({ ...item, cavalo }); continue; }
+      if (!(cavalo ? dirigidos.has(k) : atrelados.has(k))) (cavalo ? cavalos : implementos).push(item);
+    }
+  }
+  // sem as abas de bens, os cavalos livres são as frotas sem motorista
+  if (!vistos.size) for (const { frota, carretas: cs } of semMotorista.values()) cavalos.push({ bem: frota, placa: "", nome: "", posse: "", carretas: cs });
+  const motoristas = linhas.filter(x => x.nome && (!x.frota || parados.has(chave(x.frota))))
+    .map(x => ({ nome: x.nome, funcao: x.funcao, frota: x.frota, motivo: x.frota ? "frota inoperante" : "sem frota", i: x.i, r: x.r }));
+  const porBem = (a, b) => chave(a.bem).localeCompare(chave(b.bem), "pt-BR", { numeric: true });
+  return { cavalos: cavalos.sort(porBem), implementos: implementos.sort(porBem), motoristas, inoperantes: inoperantes.sort(porBem) };
+}
+
+// ── editar aqui ──────────────────────────────────────────────────────────────
+
+const abaDe = i => banco.frotas?.abas[i] || null;
+function mexeu() {
+  banco.frotas.editadaEm = new Date().toISOString();
+  return gravar();
+}
+
+/** Onde o bem está: [{ i (a aba), r (a linha) }] — nas abas de bens, pela
+ *  coluna do bem, e no homem × frota, pela frota. */
+export function ondeEsta(rel, bem) {
+  const k = chave(bem), achou = [];
+  if (!k) return achou;
+  rel.abas.forEach((aba, i) => {
+    const j = colunaDoBem(aba);
+    if (j >= 0) aba.linhas.forEach((l, r) => { if (l[j] && chave(l[j]) === k) achou.push({ i, r }); });
+  });
+  return achou;
+}
+
+/** A linha serve? No homem × frota, o nome ou a frota; nas outras, o bem. */
+export function conferirLinha(aba, valores) {
+  const erros = {};
+  const tem = j => j >= 0 && texto(valores[j]);
+  if (aba.tipo === "motoristas") {
+    if (!tem(colunaDoBem(aba)) && !tem(coluna(aba, "nome"))) erros.linha = "Escreva o nome do motorista ou a frota.";
+  } else if (colunaDoBem(aba) >= 0 && !tem(colunaDoBem(aba))) erros.linha = `Escreva o ${aba.colunas[colunaDoBem(aba)].titulo.toLowerCase()}.`;
+  return erros;
+}
+
+export function editarCelula(i, r, j, valor) {
+  const aba = abaDe(i);
+  if (!aba?.linhas[r] || j < 0 || j >= aba.colunas.length) return false;
+  aba.linhas[r][j] = texto(valor, LIMITE_CELULA);
+  return mexeu();
+}
+
+export function editarLinha(i, r, valores) {
+  const aba = abaDe(i);
+  if (!aba?.linhas[r]) return false;
+  aba.linhas[r] = aba.colunas.map((_, j) => texto(valores[j], LIMITE_CELULA));
+  return mexeu();
+}
+
+/** Uma linha no fim da aba; devolve a posição (-1 se a aba está cheia). */
+export function novaLinha(i, valores = []) {
+  const aba = abaDe(i);
+  if (!aba || aba.linhas.length >= LIMITE_LINHAS) return -1;
+  aba.linhas.push(aba.colunas.map((_, j) => texto(valores[j], LIMITE_CELULA)));
+  mexeu();
+  return aba.linhas.length - 1;
+}
+
+export function excluirLinha(i, r) {
+  const aba = abaDe(i);
+  if (!aba?.linhas[r]) return null;
+  const [linha] = aba.linhas.splice(r, 1);
+  mexeu();
+  return { i, r, linha };
+}
+export function devolverLinha({ i, r, linha }) {
+  const aba = abaDe(i);
+  if (!aba) return;
+  aba.linhas.splice(Math.min(r, aba.linhas.length), 0, linha);
+  mexeu();
+}
+
+const idNovo = (aba, titulo, fora = -1) => {
+  const base = norm(titulo) || "coluna";
+  let id = base, n = 2;
+  while (aba.colunas.some((c, j) => j !== fora && c.id === id)) id = `${base} ${n++}`;
+  return id;
+};
+
+/** Uma coluna nova no fim da aba (vazia em todas as linhas). Devolve { j } ou { erro }. */
+export function novaColuna(i, titulo) {
+  const aba = abaDe(i), t = texto(titulo, 80);
+  if (!aba) return { erro: "A aba não existe mais." };
+  if (!t) return { erro: "Escreva o nome da coluna." };
+  if (aba.colunas.length >= LIMITE_COLUNAS) return { erro: `A aba já tem ${LIMITE_COLUNAS} colunas.` };
+  aba.colunas.push({ titulo: t, id: idNovo(aba, t) });
+  for (const l of aba.linhas) l.push("");
+  mexeu();
+  return { j: aba.colunas.length - 1 };
+}
+
+/** Novo nome para a coluna. A do bem (ou da frota) só muda o título: o site
+ *  continua sabendo que é ela. */
+export function renomearColuna(i, j, titulo) {
+  const aba = abaDe(i), t = texto(titulo, 80);
+  if (!aba?.colunas[j]) return { erro: "A coluna não existe mais." };
+  if (!t) return { erro: "Escreva o nome da coluna." };
+  const doBem = j === colunaDoBem(aba);
+  aba.colunas[j] = { titulo: t, id: doBem ? aba.colunas[j].id : idNovo(aba, t, j) };
+  mexeu();
+  return { j };
+}
+
+/** Tira a coluna (menos a do bem, que o site precisa). Devolve o que saiu, para o desfazer, ou { erro }. */
+export function excluirColuna(i, j) {
+  const aba = abaDe(i);
+  if (!aba?.colunas[j]) return { erro: "A coluna não existe mais." };
+  if (j === colunaDoBem(aba)) return { erro: `A coluna ${aba.colunas[j].titulo} não sai: é por ela que o site acha cada bem.` };
+  if (aba.colunas.length === 1) return { erro: "A aba precisa de pelo menos uma coluna." };
+  const [col] = aba.colunas.splice(j, 1);
+  const valores = aba.linhas.map(l => l.splice(j, 1)[0]);
+  mexeu();
+  return { i, j, col, valores };
+}
+export function devolverColuna({ i, j, col, valores }) {
+  const aba = abaDe(i);
+  if (!aba) return;
+  aba.colunas.splice(j, 0, col);
+  aba.linhas.forEach((l, r) => l.splice(j, 0, valores[r] ?? ""));
+  mexeu();
+}
+
 // ── guardar ──────────────────────────────────────────────────────────────────
 
 export function guardar(rel) {
@@ -357,17 +523,22 @@ export function sanear(bruto) {
     abas.push({ nome: texto(a.nome, 60) || "Aba", tipo: TIPOS[a.tipo] ? a.tipo : "outra", colunas, linhas });
   }
   if (!abas.length) return null;
-  const em = typeof bruto.em === "string" && !Number.isNaN(Date.parse(bruto.em)) ? bruto.em : new Date(0).toISOString();
-  return { arquivo: texto(bruto.arquivo, 120), em, abas };
+  const data = v => typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : "";
+  const em = data(bruto.em) || new Date(0).toISOString();
+  const editadaEm = data(bruto.editadaEm);
+  return { arquivo: texto(bruto.arquivo, 120), em, ...(editadaEm ? { editadaEm } : {}), abas };
 }
 
+/** A data da versão: a da última mudança aqui, ou a da carga da planilha. */
+export const versao = rel => rel.editadaEm && rel.editadaEm > rel.em ? rel.editadaEm : rel.em;
+
 /** Do backup: entra se aqui não tem, se é para substituir ou se a do backup
- *  é mais nova. Devolve "nova", "atualizada" ou "". */
+ *  é mais nova (carregada ou mexida depois). Devolve "nova", "atualizada" ou "". */
 export function receber(bruto, substituir = false) {
   const r = sanear(bruto);
   if (!r) return "";
   if (!banco.frotas) { banco.frotas = r; return "nova"; }
-  if (substituir || r.em > banco.frotas.em) { banco.frotas = r; return "atualizada"; }
+  if (substituir || versao(r) > versao(banco.frotas)) { banco.frotas = r; return "atualizada"; }
   return "";
 }
 

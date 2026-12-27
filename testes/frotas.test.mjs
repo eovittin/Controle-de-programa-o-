@@ -177,6 +177,83 @@ test("guardar, backup e restaurar: a relação vai e volta; a mais velha não tr
   D.apagarTudo();
 });
 
+test("homem × frota: os cavalos, implementos e motoristas disponíveis", () => {
+  const rel = carregar().relacao;
+  const [geral, , , mot] = rel.abas;
+  // um cavalo e uma carreta sem conjunto, e dois motoristas sem frota rodando
+  geral.linhas.push(["01 - Matriz", "Operacional", "", "902", "", "EEE5E55", "CAVALO TRATOR", "N/A", "CASA", "Aluguel", "OK"]);
+  geral.linhas.push(["01 - Matriz", "Operacional", "", "1050", "", "FFF6F66", "CARRETA EXTENSIVA", "20 METROS", "UNIDADE NORTE", "Aluguel", "OK"]);
+  mot.linhas.push(["MOTORISTA DOIS", "MOTORISTA CARRETEIRO", "", "", "", ""]);
+  mot.linhas.push(["MOTORISTA TRES", "MOTORISTA CARRETEIRO", "901", "", "", ""]);
+  const d = F.disponiveis(rel);
+  assert.deepEqual(d.cavalos.map(c => [c.bem, c.placa, c.posse]), [["902", "EEE5E55", ""]], "o 900 tem motorista; o 901 está inoperante");
+  assert.deepEqual(d.implementos.map(c => [c.bem, c.posse]), [["1050", "UNIDADE NORTE"]], "as carretas do 900 (150 e 1040) estão atreladas");
+  assert.deepEqual(d.inoperantes.map(c => [c.bem, c.cavalo]), [["901", true]]);
+  assert.deepEqual(d.motoristas.map(m => [m.nome, m.motivo]), [["MOTORISTA DOIS", "sem frota"], ["MOTORISTA TRES", "frota inoperante"]]);
+
+  // sem as abas de bens: os cavalos livres são as frotas sem motorista
+  const so = { ...rel, abas: [rel.abas[3]] };
+  assert.deepEqual(F.disponiveis(so).cavalos.map(c => c.bem), ["901"]);
+  assert.equal(F.disponiveis({ ...rel, abas: rel.abas.slice(0, 3) }), null, "sem o homem × frota, não sabe");
+});
+
+test("editar a relação: células, linhas e colunas, com desfazer", () => {
+  D.apagarTudo();
+  const rel = carregar().relacao;
+  F.guardar(rel);
+  const iMot = 3, mot = F.relacao().abas[iMot];
+  assert.deepEqual(F.ondeEsta(F.relacao(), "F-150"), [{ i: 0, r: 1 }, { i: 2, r: 0 }], "o bem nas abas de bens");
+  assert.deepEqual(F.ondeEsta(F.relacao(), "901"), [{ i: 0, r: 2 }, { i: 1, r: 1 }, { i: 3, r: 1 }], "e no homem × frota, pela frota");
+
+  assert.ok(F.editarCelula(iMot, 1, F.coluna(mot, "nome"), "  MOTORISTA NOVO "));
+  assert.equal(mot.linhas[1][0], "MOTORISTA NOVO");
+  assert.ok(F.relacao().editadaEm, "fica marcada como mexida aqui");
+
+  const { j } = F.novaColuna(iMot, "Telefone");
+  assert.equal(j, 6);
+  assert.deepEqual(mot.colunas[j], { titulo: "Telefone", id: "telefone" });
+  assert.ok(mot.linhas.every(l => l.length === 7 && l[6] === ""), "vazia em todas as linhas");
+  assert.equal(F.novaColuna(iMot, "telefone").j, 7);
+  assert.equal(mot.colunas[7].id, "telefone 2", "o mesmo nome não repete o id");
+  assert.deepEqual(F.novaColuna(iMot, "  "), { erro: "Escreva o nome da coluna." });
+
+  F.renomearColuna(iMot, 7, "Escala");
+  assert.deepEqual(mot.colunas[7], { titulo: "Escala", id: "escala" });
+  F.renomearColuna(iMot, F.colunaDoBem(mot), "Nº da frota");
+  assert.equal(mot.colunas[2].id, "frota", "a coluna da frota muda o título, mas o site continua achando");
+  assert.equal(F.colunaDoBem(mot), 2);
+
+  assert.match(F.excluirColuna(iMot, 2).erro, /não sai/);
+  F.editarCelula(iMot, 0, 7, "12x36");
+  const saiu = F.excluirColuna(iMot, 7);
+  assert.equal(mot.colunas.length, 7);
+  F.devolverColuna(saiu);
+  assert.equal(mot.linhas[0][7], "12x36", "desfazer devolve a coluna com os valores");
+
+  const r = F.novaLinha(iMot, ["MOTORISTA QUATRO", "", "", "", "", ""]);
+  assert.equal(r, 2);
+  assert.equal(mot.linhas[2].length, 8, "a linha nova tem todas as colunas");
+  assert.deepEqual(F.conferirLinha(mot, ["", "MOTORISTA", ""]), { linha: "Escreva o nome do motorista ou a frota." });
+  assert.deepEqual(F.conferirLinha(F.relacao().abas[0], ["", "", "", ""]), { linha: "Escreva o bem." });
+  assert.deepEqual(F.conferirLinha(mot, ["", "", "905"]), {});
+  const tirada = F.excluirLinha(iMot, 0);
+  assert.equal(mot.linhas.length, 2);
+  F.devolverLinha(tirada);
+  assert.equal(mot.linhas[0][0], "MOTORISTA UM", "desfazer devolve no mesmo lugar");
+
+  F.editarLinha(0, 0, ["01 - Matriz", "Operacional", "", "900", "", "AAA1A11", "CAVALO TRATOR", "N/A", "CASA", "Aluguel", "OK", "a mais"]);
+  assert.equal(F.relacao().abas[0].linhas[0].length, F.relacao().abas[0].colunas.length, "o que passa das colunas não entra");
+
+  // a relação mexida aqui é mais nova que a da planilha carregada antes
+  const backup = JSON.parse(D.backup());
+  assert.ok(backup.frotas.editadaEm);
+  const planilhaVelha = carregar().relacao;
+  F.guardar(planilhaVelha);
+  assert.equal(D.restaurarBackup(JSON.stringify(backup)).frotas, "atualizada", "a editada (no backup) troca a sem edição");
+  assert.equal(F.relacao().abas[3].colunas.length, 8);
+  D.apagarTudo();
+});
+
 test("sanear: o que não é relação não entra", () => {
   assert.equal(F.sanear(null), null);
   assert.equal(F.sanear({ abas: "x" }), null);

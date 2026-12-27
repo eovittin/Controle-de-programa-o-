@@ -1,11 +1,13 @@
-/* Programação da Operação — o visual.
-   Menu lateral azul-marinho, fundo cinza-azulado, cartões brancos bem
-   redondos e o azul da marca no botão principal e no dia de hoje. Cada
-   situação tem um par de cores (texto escuro sobre o mesmo tom bem claro),
-   e a etiqueta sempre leva o texto — a cor nunca diz nada sozinha. */
+/* Programação da Operação — o visual, nas cores da Makro Engenharia.
+   Menu lateral no azul-marinho da Makro (com a foto do caminhão por baixo),
+   fundo cinza-azulado com os guindastes de marca d'água, cartões brancos bem
+   redondos, o azul da Makro no botão principal e no dia de hoje, e o
+   vermelho da marca no "X". Cada situação tem um par de cores (texto escuro
+   sobre o mesmo tom bem claro), e a etiqueta sempre leva o texto — a cor
+   nunca diz nada sozinha. */
 
 :root {
-  --fundo: #f3f5f9;
+  --fundo: #f1f4fa;
   --papel: #ffffff;
   --papel2: #f6f7fb;
   --papel3: #eceff5;
@@ -14,12 +16,15 @@
   --texto: #1f2937;
   --fraco: #5b6474;
   --muito-fraco: #7b8494;
-  --marca: #2563eb;
-  --marca-forte: #1d4ed8;
-  --marca-clara: #e8efff;
-  --navy: #1b2340;
-  --navy-txt: #c7cde0;
-  --navy-fraco: #8d96b3;
+  --marca: #0033b5;          /* o azul da Makro */
+  --marca-forte: #00288f;
+  --marca-clara: #e6ecfa;
+  --makro-vermelho: #e8402f; /* o vermelho do "X" da Makro */
+  --navy: #0b1b5e;           /* o azul-marinho da Makro */
+  --navy-txt: #d5dcf3;
+  --navy-fraco: #9eabd8;
+  --menu-foto: linear-gradient(180deg, rgba(9, 24, 86, .95) 0%, rgba(9, 26, 96, .88) 45%, rgba(4, 34, 128, .62) 100%);
+  --marca-dagua: .13;
   --sombra: 0 1px 2px rgba(16, 24, 40, .04), 0 2px 10px rgba(16, 24, 40, .05);
   --sombra-alta: 0 12px 40px rgba(16, 24, 40, .18);
 
@@ -47,10 +52,12 @@
   --texto: #e6e9f2;
   --fraco: #a6aec2;
   --muito-fraco: #7e879c;
-  --marca: #4f8cff;
-  --marca-forte: #6b9dff;
-  --marca-clara: #1a2747;
-  --navy: #0b0f1a;
+  --marca: #4d7cff;
+  --marca-forte: #6b93ff;
+  --marca-clara: #16234a;
+  --navy: #060c26;
+  --menu-foto: linear-gradient(180deg, rgba(5, 10, 34, .96) 0%, rgba(6, 12, 40, .92) 45%, rgba(6, 16, 56, .84) 100%);
+  --marca-dagua: .07;
   --sombra: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 14px rgba(0, 0, 0, .25);
   --sombra-alta: 0 12px 40px rgba(0, 0, 0, .6);
 
@@ -105,7 +112,7 @@ button {
 }
 button:hover { background: var(--papel2); }
 button:disabled { opacity: .5; cursor: not-allowed; }
-button.primario { background: var(--marca); border-color: var(--marca); color: #fff; box-shadow: 0 1px 2px rgba(37, 99, 235, .25); }
+button.primario { background: var(--marca); border-color: var(--marca); color: #fff; box-shadow: 0 1px 2px rgba(0, 51, 181, .25); }
 button.primario:hover { background: var(--marca-forte); border-color: var(--marca-forte); }
 button.perigo { color: var(--vermelho-txt); border-color: var(--vermelho-f); }
 button.primario.perigo { background: var(--vermelho); border-color: var(--vermelho); color: #fff; }
@@ -142,22 +149,27 @@ input.busca:focus { background-color: var(--papel); }
 /* ── o menu ─────────────────────────────────────────────────────────────── */
 #menu {
   position: fixed; inset: 0 auto 0 0; width: var(--menu); z-index: 40;
-  background: var(--navy); color: var(--navy-txt);
+  /* a foto do caminhão da Makro por baixo do azul-marinho */
+  background: var(--menu-foto), url("../img/fundo-menu.jpg") center 35% / cover no-repeat, var(--navy);
+  color: var(--navy-txt); overflow-y: auto; scrollbar-width: thin;
   display: flex; flex-direction: column; gap: 2px; padding: 14px 12px;
 }
 #menu .marca {
-  display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; margin-bottom: 6px;
-  color: #fff; text-decoration: none; border-bottom: 1px solid rgba(255, 255, 255, .08);
+  display: flex; align-items: center; gap: 11px; padding: 6px 8px 16px; margin-bottom: 6px;
+  color: #fff; text-decoration: none; border-bottom: 1px solid rgba(255, 255, 255, .12);
 }
-#menu .marca b { display: block; font-size: 15.5px; }
-#menu .marca small { display: block; font-size: 11.5px; color: var(--navy-fraco); }
+.marca-x { width: 34px; height: 34px; flex: none; color: var(--makro-vermelho); }
+#menu .marca b.marca-nome { display: block; font: 800 22px/1 "Montserrat", "Segoe UI", system-ui, sans-serif; letter-spacing: .05em; }
+#menu .marca small { display: block; font-size: 11.5px; color: var(--navy-txt); margin-top: 4px; letter-spacing: .01em; }
+.marca-celular { display: none; }
 #menu .grupo { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--navy-fraco); padding: 14px 10px 6px; }
 #menu a[data-tela] {
   display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px;
   color: var(--navy-txt); text-decoration: none; font-weight: 600;
 }
-#menu a[data-tela]:hover { background: rgba(255, 255, 255, .07); color: #fff; }
-#menu a.ativo, #menu a.ativo:hover { background: var(--marca); color: #fff; }
+#menu a[data-tela]:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+#menu a.ativo, #menu a.ativo:hover { background: #fff; color: var(--marca); box-shadow: 0 2px 10px rgba(0, 10, 50, .25); }
+:root[data-tema="escuro"] #menu a.ativo, :root[data-tema="escuro"] #menu a.ativo:hover { background: var(--marca); color: #fff; }
 .conta { margin-left: auto; background: var(--vermelho); color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 7px; }
 .conta:empty { display: none; }
 #menu .menu-pe { margin-top: auto; font-size: 11.5px; color: var(--navy-fraco); padding: 10px; line-height: 1.6; }
@@ -165,7 +177,13 @@ input.busca:focus { background-color: var(--papel); }
 #barra { display: none; }
 
 /* ── a página ───────────────────────────────────────────────────────────── */
-#corpo { margin-left: var(--menu); min-height: 100vh; }
+#corpo { margin-left: var(--menu); min-height: 100vh; position: relative; isolation: isolate; }
+/* os guindastes da Makro, de marca d'água no canto (atrás dos cartões) */
+#corpo::before {
+  content: ""; position: fixed; right: 16px; bottom: 8px; z-index: -1; pointer-events: none;
+  width: min(460px, 38vw); aspect-ratio: 560 / 551;
+  background: url("../img/fundo-guindastes.webp") center / contain no-repeat; opacity: var(--marca-dagua);
+}
 #topo {
   position: sticky; top: 0; z-index: 30; height: 64px; padding: 0 24px;
   display: flex; align-items: center; gap: 12px; background: var(--fundo);
@@ -674,6 +692,108 @@ button.num-botao.alerta:hover { background: var(--vermelho-f); }
 .frotas-pe .dica { font-size: 12.5px; color: var(--fraco); }
 .frotas-origem { font-size: 12.5px; color: var(--fraco); overflow-wrap: anywhere; }
 .frotas-origem b { color: var(--texto); font-weight: 650; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+button.num-botao.livre { border-color: var(--verde-f); }
+button.num-botao.livre b { color: var(--verde-txt); }
+button.num-botao.livre:hover { background: var(--verde-f); border-color: var(--verde); }
+
+/* a tabela em edição: cada célula é um campo */
+.frotas-editando { font-size: 12.5px; color: var(--ambar-txt); background: var(--ambar-f); padding: 8px 14px; border-bottom: 1px solid var(--linha); }
+.frotas-cartao.editando { box-shadow: 0 0 0 2px var(--ambar); }
+.tabela-editando th, .tabela-editando td { padding: 3px 4px; }
+.tabela-editando thead th { padding: 6px 4px; }
+.tabela-editando input { height: 30px; font-size: 13px; padding: 0 7px; border-radius: 6px; border-color: transparent; background: transparent; width: auto; }
+.tabela-editando input:hover { border-color: var(--borda); }
+.tabela-editando input:focus { background: var(--papel); }
+.tabela-editando tbody th input { font-weight: 800; }
+.tabela-editando tbody tr:hover > * { background: var(--papel2); }
+.tabela-editando tbody tr:hover > .bem { background: var(--papel2); }
+button.th-editar { border: 0; background: transparent; padding: 4px 6px; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; border-radius: 6px; }
+button.th-editar:hover { background: var(--marca-clara); color: var(--marca); }
+.tabela-editando .tirar { width: 1%; text-align: center; }
+.tabela-editando .tirar button { font-size: 17px; line-height: 1; padding: 4px 8px; }
+.form-frota .grupo-form .erro { font-size: 12px; font-weight: 600; color: var(--vermelho-txt); }
+.form-frota .grupo-form .erro:empty { display: none; }
+.tirar-linha { margin-top: 6px; }
+.tirar-linha button { padding: 4px 0; font-size: 12.5px; }
+dialog#caixa:has(.form-frota) { width: min(760px, calc(100vw - 24px)); }
+
+/* os disponíveis, no homem × frota */
+.disponiveis { display: flex; flex-direction: column; gap: 12px; }
+.disp-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.disp-cab h2 { font-size: 16px; font-weight: 750; }
+.disp-cab .dica { font-size: 12.5px; color: var(--fraco); flex: 1 1 260px; }
+.disp-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.disp-col { border-radius: 12px; padding: 10px 12px; background: var(--papel2); border: 1px solid var(--linha); min-width: 0; }
+.disp-col h3 { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--fraco); margin-bottom: 6px; }
+.disp-col h3 b { font-size: 18px; letter-spacing: 0; color: var(--verde-txt); }
+.disp-col.d-motoristas h3 b { color: var(--azul-txt); }
+.disp-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.disp-lista li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 3px 0; border-bottom: 1px dashed var(--linha); }
+.disp-lista li:last-child { border-bottom: 0; }
+.disp-lista span { color: var(--fraco); font-size: 12.5px; }
+.disp-lista small { color: var(--muito-fraco); font-size: 12px; }
+.disp-lista .disp-bem { font-weight: 800; font-variant-numeric: tabular-nums; }
+.disp-lista .disp-nome { font-weight: 700; text-align: left; }
+.disp-lista .disp-nada { color: var(--muito-fraco); font-style: italic; }
+.disp-pe { font-size: 12.5px; color: var(--fraco); }
+.disp-pe b { color: var(--vermelho-txt); font-weight: 650; }
+
+/* ── Controle de horas extras ────────────────────────────────────────────── */
+.horas { display: flex; flex-direction: column; gap: 14px; }
+.nums-horas { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.nums-horas .num small { font-size: 11.5px; color: var(--muito-fraco); }
+.num.destaque { background: var(--marca); border-color: var(--marca); }
+.num.destaque b, .num.destaque span, .num.destaque small { color: #fff; }
+.horas-cartao { padding: 0; overflow: hidden; }
+.horas-cartao .rolagem { margin: 0; padding: 0; }
+.horas-tabela { border-collapse: collapse; width: 100%; font-size: 13px; }
+.horas-tabela th, .horas-tabela td { padding: 8px 10px; border-bottom: 1px solid var(--linha); text-align: left; white-space: nowrap; vertical-align: top; }
+.horas-tabela thead th { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--fraco); background: var(--papel2); }
+.horas-tabela tbody tr { cursor: pointer; }
+.horas-tabela tbody tr:hover > * { background: var(--marca-clara); }
+.horas-tabela tbody tr:focus-visible { outline: 2px solid var(--marca); outline-offset: -2px; }
+.horas-tabela .h-num { text-align: right; font-variant-numeric: tabular-nums; }
+.horas-tabela .h-extra { font-weight: 800; color: var(--marca); }
+.horas-tabela .h-extra.zero { color: var(--muito-fraco); font-weight: 500; }
+.horas-tabela .h-mudou { font-style: italic; }
+.horas-tabela .h-mot { font-weight: 650; }
+.horas-tabela .h-obs { white-space: normal; min-width: 160px; color: var(--fraco); }
+.horas-tabela .h-data span { color: var(--fraco); font-size: 12px; }
+.horas-tabela .h-feriado { display: block; font-size: 11px; font-weight: 700; color: var(--roxo-txt); max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.horas-tabela .h-abaixo { color: var(--laranja-txt); font-weight: 600; }
+.horas-tabela tfoot th, .horas-tabela tfoot td { border-bottom: 0; background: var(--papel2); font-weight: 750; }
+.horas-cartao > .dica { border-top: 0; }
+.h-conta { font-size: 13px; padding: 10px 12px; border-radius: 10px; background: var(--papel2); color: var(--fraco); }
+.h-conta.tem { background: var(--azul-f); color: var(--azul-txt); }
+.h-mais summary, .h-exportar details summary, .form details summary { cursor: pointer; font-size: 13px; font-weight: 650; color: var(--marca); }
+.h-mais[open] summary { margin-bottom: 10px; }
+.h-semana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.h-semana label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--fraco); text-align: center; }
+.h-semana input { padding: 0 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.h-semana input.invalido { border-color: var(--vermelho); }
+.h-feriados { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.h-feriados:empty { display: none; }
+.h-feriado-linha { display: grid; grid-template-columns: 160px 1fr auto; gap: 6px; align-items: center; }
+.h-feriado-linha button { font-size: 17px; }
+.h-nacionais { columns: 2; font-size: 12.5px; color: var(--fraco); margin: 8px 0 0; padding-left: 18px; }
+.h-exportar { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
+.h-exportar h2 { font-size: 17px; font-weight: 750; }
+.h-radios { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 10px; }
+.h-radio, .h-marca { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 13.5px; }
+.h-radio input, .h-marca input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--marca); flex: none; }
+.h-marca { padding: 6px 0; }
+.h-marca span { display: flex; flex-direction: column; gap: 2px; }
+.h-marca small { font-size: 12px; color: var(--fraco); }
+.h-exportar select { width: 100%; max-width: 360px; }
+.h-periodo .campo { max-width: 360px; }
+.h-previa { font-size: 13.5px; display: flex; flex-direction: column; gap: 4px; }
+.erro-txt { color: var(--vermelho-txt); font-weight: 600; font-size: 13px; }
+@media (max-width: 560px) {
+  .h-semana { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .h-feriado-linha { grid-template-columns: 1fr auto; }
+  .h-feriado-linha input[type="date"] { grid-column: 1 / -1; }
+}
 .ficha-bem > .dica:first-child { margin-bottom: 10px; }
 .abas-lidas { margin: 0; padding-left: 18px; font-size: 13.5px; display: grid; gap: 4px; }
 .conjunto-frota + .conjunto-frota { margin-top: 10px; }
@@ -709,6 +829,10 @@ button.num-botao.alerta:hover { background: var(--vermelho-f); }
   #corpo { margin-left: 0; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   #topo { padding: 6px 14px; height: auto; min-height: 58px; }
   #topo h1 { font-size: 19px; line-height: 1.2; }
+  /* no celular (sem o menu), a marca da Makro fica no topo */
+  .marca-celular { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 9px; background: var(--navy); }
+  .marca-celular .marca-x { width: 22px; height: 22px; color: #ff4636; }
+  #corpo::before { width: 62vw; bottom: calc(86px + env(safe-area-inset-bottom)); right: 8px; }
   #tela { padding: 0 12px 24px; }
   #barra {
     display: flex; position: fixed; inset: auto 0 0 0; z-index: 40; background: var(--papel); border-top: 1px solid var(--linha);
@@ -720,6 +844,10 @@ button.num-botao.alerta:hover { background: var(--vermelho-f); }
   }
   #barra a .ico { width: 22px; height: 22px; }
   #barra a { font-size: 10px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* dez telas não cabem lado a lado: a barra rola para o lado */
+  #barra { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  #barra::-webkit-scrollbar { display: none; }
+  #barra a { flex: 1 0 60px; }
   #barra a.ativo { color: var(--marca); background: var(--marca-clara); }
   #barra .conta { position: absolute; top: 0; left: calc(50% + 6px); margin: 0; }
   #avisos { bottom: calc(86px + env(safe-area-inset-bottom)); }
@@ -813,7 +941,8 @@ button.num-botao.alerta:hover { background: var(--vermelho-f); }
   @page { size: landscape; margin: 10mm; }
   :root { --fundo: #fff; --sombra: none; }
   body { background: #fff; font-size: 11px; }
-  #menu, #barra, .topo-acoes, #avisos, .barra button, .barra select, .busca, .dia-add, .item-pe button, .ev-mais { display: none !important; }
+  #menu, #barra, .topo-acoes, #avisos, .barra button, .barra select, .busca, .dia-add, .item-pe button, .ev-mais, .marca-celular { display: none !important; }
+  #corpo::before { display: none; }
   #corpo { margin: 0; padding: 0; }
   #topo { position: static; height: auto; padding: 0 0 6px; }
   #tela { padding: 0; }
