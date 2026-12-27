@@ -35,25 +35,34 @@ test("feriados nacionais, com a Sexta-feira Santa", () => {
   assert.equal(f26["2026-11-20"], "Dia da Consciência Negra");
 });
 
-test("a conta: trabalhado, jornada, extras e percentual", () => {
+test("a conta: trabalhado, carga normal, extras e percentual", () => {
   H.apagar();
+  assert.deepEqual(H.config().jornada, [528, 528, 528, 528, 528, 0, 0], "seg a sex 8:48 (07:50 às 17:38 com 1h), sábado e domingo zero");
+  assert.deepEqual(H.config().horario, { entrada: "07:50", saida: "17:38", intervalo: "01:00" });
+  const normal = H.calcular(dia("2026-12-21", "07:50", "17:38"));
+  assert.deepEqual([normal.trabalhado, normal.extras, normal.abaixo], [528, 0, 0], "o dia normal não tem extra");
   const seg = H.calcular(dia("2026-12-21", "07:00", "18:00"));
-  assert.deepEqual([seg.trabalhado, seg.jornada, seg.extras, seg.percentual], [600, 480, 120, 50]);
-  const sab = H.calcular(dia("2026-12-26", "07:00", "13:00", { intervalo: "" }));
-  assert.deepEqual([sab.trabalhado, sab.jornada, sab.extras, sab.percentual], [360, 240, 120, 50], "sábado: 4h de jornada");
+  assert.deepEqual([seg.trabalhado, seg.jornada, seg.extras, seg.percentual], [600, 528, 72, 50]);
+  const sab = H.calcular(dia("2026-12-26", "07:50", "17:38"));
+  assert.deepEqual([sab.trabalhado, sab.jornada, sab.extras, sab.percentual], [528, 0, 528, 50], "sábado: o dia todo é extra, a 50%");
+  assert.equal(H.calcular(dia("2026-12-26", "07:50", "12:00", { intervalo: "" })).extras, 250, "meio período: 4:10");
+  assert.equal(H.nomeDoDia("2026-12-26"), "SÁBADO");
+  assert.equal(H.nomeDoDia("2026-12-21"), "SEGUNDA-FEIRA");
   const dom = H.calcular(dia("2026-12-27", "08:00", "12:00", { intervalo: "" }));
   assert.deepEqual([dom.jornada, dom.extras, dom.percentual, dom.domingo], [0, 240, 100, true], "domingo: tudo extra, a 100%");
   const natal = H.calcular(dia("2026-12-25", "08:00", "14:00"));
   assert.deepEqual([natal.jornada, natal.extras, natal.percentual, natal.feriado], [0, 300, 100, "Natal"]);
   const noite = H.calcular(dia("2026-12-21", "22:00", "06:00"));
-  assert.deepEqual([noite.trabalhado, noite.extras, noite.abaixo], [420, 0, 60], "passa da meia-noite; faltou 1h");
+  assert.deepEqual([noite.trabalhado, noite.extras, noite.abaixo], [420, 0, 108], "passa da meia-noite; faltou 1:48");
   assert.equal(H.calcular(dia("2026-12-21", "07:00", "18:00", { tipo: "100" })).percentual, 100, "o lançamento pode dizer 100%");
   assert.equal(H.calcular(dia("2026-12-27", "07:00", "18:00", { tipo: "50" })).percentual, 50);
-  assert.equal(H.calcular(dia("2026-12-21", "07:00", "18:00", { jornada: "06:00" })).extras, 240, "jornada do dia diferente");
+  assert.equal(H.calcular(dia("2026-12-21", "07:00", "18:00", { jornada: "06:00" })).extras, 240, "carga do dia diferente");
 
-  // a configuração: sábado sem jornada e um feriado da cidade
-  H.mudarConfig({ jornada: [480, 480, 480, 480, 480, 0, 0], feriados: [{ data: "2026-12-22", nome: "Feriado municipal" }, { data: "x" }] });
-  assert.equal(H.calcular(dia("2026-12-26", "07:00", "13:00", { intervalo: "" })).extras, 360);
+  // a configuração: sábado com 4h, outro horário e um feriado da cidade
+  H.mudarConfig({ jornada: [480, 480, 480, 480, 480, 240, 0], horario: { entrada: "7:00", saida: "17h", intervalo: "" },
+    feriados: [{ data: "2026-12-22", nome: "Feriado municipal" }, { data: "x" }] });
+  assert.equal(H.calcular(dia("2026-12-26", "07:00", "13:00", { intervalo: "" })).extras, 120);
+  assert.deepEqual(H.config().horario, { entrada: "07:00", saida: "17:00", intervalo: "" });
   assert.equal(H.feriado("2026-12-22"), "Feriado municipal");
   assert.deepEqual(H.config().feriados, [{ data: "2026-12-22", nome: "Feriado municipal" }], "data inválida não entra");
   assert.equal(H.calcular(dia("2026-12-22", "07:00", "12:00", { intervalo: "" })).percentual, 100);
@@ -86,9 +95,9 @@ test("lançar, filtrar, somar e o resumo por motorista", () => {
   assert.equal(H.filtrar({ mes: "2026-12", motorista: "MOTORISTA DOIS" }).length, 1);
   assert.equal(H.filtrar({ de: "2026-11-01", ate: "2026-12-21" }).length, 2);
   const t = H.totais(H.filtrar({ mes: "2026-12" }));
-  assert.deepEqual([t.extras50, t.extras100, t.extras, t.motoristas], [120 + 60, 240, 420, 2]);
+  assert.deepEqual([t.extras50, t.extras100, t.extras, t.motoristas], [72 + 12, 240, 324, 2]);
   const r = H.resumo(H.filtrar({ mes: "2026-12" }));
-  assert.deepEqual(r.map(x => [x.motorista, x.dias, x.extras, x.frotas.join()]), [["MOTORISTA UM", 2, 360, "900"], ["MOTORISTA DOIS", 1, 60, "901"]]);
+  assert.deepEqual(r.map(x => [x.motorista, x.dias, x.extras, x.frotas.join()]), [["MOTORISTA UM", 2, 312, "900"], ["MOTORISTA DOIS", 1, 12, "901"]]);
 
   H.editar(outro.id, { ...H.conferir(dia("2026-12-28", "07:00", "16:00")).limpo });
   assert.equal(H.lancamentos().at(-1).id, outro.id, "editar reordena");
@@ -99,28 +108,61 @@ test("lançar, filtrar, somar e o resumo por motorista", () => {
   H.apagar();
 });
 
-test("Excel: lançamentos e resumo em duas abas, horas como duração", async () => {
+test("Excel: a aba PROGRAMAÇÃO H.E como a planilha, e o resumo", async () => {
   H.apagar();
-  H.lancar(H.conferir(dia("2026-12-21", "07:00", "18:00", { obs: "viagem a Natal" })).limpo);
-  H.lancar(H.conferir(dia("2026-12-25", "08:00", "14:00")).limpo);
+  const prog = { programacao: "FORTALEZA/CE X MOSSORÓ/RN", operacao: "OPERAÇÃO F100" };
+  H.lancar(H.conferir(dia("2026-12-26", "07:50", "17:38", { ...prog, obs: "sem leito" })).limpo);
+  H.lancar(H.conferir(dia("2026-12-25", "08:00", "14:00", prog)).limpo);
   const lista = H.filtrar({ mes: "2026-12" });
-  const lan = H.abaLancamentos(lista), res = H.abaResumo(lista);
-  assert.equal(lan.linhas.length, 3, "dois dias e o total");
-  assert.equal(lan.linhas[0][0], "21/12/2026");
-  assert.equal(lan.linhas[0][1], "Seg");
-  assert.deepEqual(lan.linhas[0][9], { minutos: 120 });
-  assert.equal(lan.linhas[1][14], "Natal");
-  assert.deepEqual(lan.linhas.at(-1).slice(0, 1), ["Total"]);
-  assert.deepEqual(lan.linhas.at(-1)[9], { minutos: 420 });
-  assert.equal(lan.linhas.at(-1)[13], 7);
+  const pr = H.abaProgramacao(lista), res = H.abaResumo(lista);
+  assert.equal(pr.aba, "PROGRAMAÇÃO H.E");
+  assert.deepEqual(pr.colunas.slice(0, 7), ["Motorista", "Programação", "Jornada", "", "DATA", "DIA", "Operação"], "as colunas da planilha, na mesma ordem");
+  assert.deepEqual(pr.mesclar, ["C1:D1"], "Jornada em cima do início e do fim");
+  assert.equal(pr.cabecalho, "cinza");
+  assert.equal(pr.linhas.length, 3, "dois dias e o total");
+  const natal = pr.linhas[0], sab = pr.linhas[1];
+  assert.deepEqual(natal.slice(0, 7), ["MOTORISTA UM", "FORTALEZA/CE X MOSSORÓ/RN", { hora: 480 }, { hora: 840 }, "25/12/2026", "SEXTA-FEIRA (NATAL)", "OPERAÇÃO F100"]);
+  assert.deepEqual([sab[4], sab[5], sab[10], sab[11], sab[14], sab[16]], ["26/12/2026", "SÁBADO", { minutos: 528 }, "50%", 8.8, "sem leito"]);
+  assert.deepEqual(pr.linhas.at(-1)[0], "Total — 2 lançamentos");
+  assert.deepEqual(pr.linhas.at(-1)[10], { minutos: 528 + 300 });
   assert.deepEqual(res.linhas[0].slice(0, 3), ["MOTORISTA UM", "900", 2]);
 
-  const bytes = await gerarXlsx({ abas: [lan, res] });
+  const bytes = await gerarXlsx({ abas: [pr, res] });
   const abas = await lerArquivo(bytes, "horas.xlsx");
-  assert.deepEqual(abas.map(a => a.nome), ["Lançamentos", "Resumo por motorista"]);
+  assert.deepEqual(abas.map(a => a.nome), ["PROGRAMAÇÃO H.E", "Resumo por motorista"]);
   assert.equal(abas[0].linhas.length, 4, "o cabeçalho, dois dias e o total");
+  assert.deepEqual(abas[0].linhas[2].slice(0, 7), ["MOTORISTA UM", "FORTALEZA/CE X MOSSORÓ/RN", "07:50", "17:38", "26/12/2026", "SÁBADO", "OPERAÇÃO F100"]);
   assert.equal(abas[1].linhas[1][0], "MOTORISTA UM");
   H.apagar();
+});
+
+test("programação por dia, busca, sugestões e repetir o dia em outro", () => {
+  H.apagar();
+  const lanca = b => H.lancar(H.conferir(b).limpo);
+  lanca(dia("2026-12-26", "07:50", "17:38", { programacao: "FORTALEZA/CE X MOSSORÓ/RN", operacao: "OPERAÇÃO F100" }));
+  lanca(dia("2026-12-26", "07:50", "17:38", { motorista: "MOTORISTA DOIS", programacao: "FORTALEZA/CE X MOSSORÓ/RN", operacao: "OPERAÇÃO F100" }));
+  lanca(dia("2026-12-27", "07:50", "12:00", { intervalo: "", motorista: "MOTORISTA TRES", programacao: "JOÃO CÂMARA/RN", operacao: "APOIO PÁTIO" }));
+  assert.deepEqual(H.porDia(H.lancamentos()).map(d => [d.data, d.lista.length]), [["2026-12-26", 2], ["2026-12-27", 1]]);
+  assert.equal(H.filtrar({ busca: "joao camara" }).length, 1, "sem acento");
+  assert.equal(H.filtrar({ busca: "f100 dois" }).length, 1, "todas as palavras");
+  assert.deepEqual(H.sugestoes("operacao"), ["OPERAÇÃO F100", "APOIO PÁTIO"], "a mais usada primeiro");
+  assert.deepEqual(H.horariosUsados().slice(0, 2), [{ entrada: "07:50", saida: "17:38", intervalo: "01:00" }, { entrada: "07:50", saida: "12:00", intervalo: "" }]);
+  const ids = H.repetirDia("2026-12-26", "2026-12-27");
+  assert.equal(ids.length, 2);
+  assert.equal(H.filtrar({ mes: "2026-12" }).filter(l => l.data === "2026-12-27").length, 3);
+  assert.equal(H.lancamentos().find(l => l.id === ids[0]).operacao, "OPERAÇÃO F100", "vai com a programação e a operação");
+  assert.equal(H.repetirDia("2026-12-26", "2026-12-27").length, 0, "quem já está no dia não repete");
+  H.tirarImportados(ids);
+  assert.equal(H.lancamentos().length, 3);
+  H.apagar();
+});
+
+test("a jornada do padrão antigo, nunca mudada, passa para o novo", () => {
+  const antigo = { lancamentos: [], config: { jornada: [480, 480, 480, 480, 480, 240, 0], feriados: [] } };
+  assert.deepEqual(H.sanear(antigo).horas.config.jornada, [528, 528, 528, 528, 528, 0, 0]);
+  assert.deepEqual(H.sanear(antigo).horas.config.horario, { entrada: "07:50", saida: "17:38", intervalo: "01:00" });
+  const meu = { config: { jornada: [480, 480, 480, 480, 480, 0, 0] } };
+  assert.deepEqual(H.sanear(meu).horas.config.jornada, [480, 480, 480, 480, 480, 0, 0], "a mudada fica");
 });
 
 test("motoristas do homem × frota e backup das horas", () => {
@@ -178,9 +220,9 @@ test("anexar do Excel: a planilha que o site exporta volta igual (sem repetir)",
   H.lancar(H.conferir(dia("2026-12-21", "07:00", "18:00", { obs: "viagem" })).limpo);
   H.lancar(H.conferir(dia("2026-12-27", "08:00", "12:00", { intervalo: "", motorista: "MOTORISTA DOIS", frota: "901" })).limpo);
   const lista = H.filtrar({ mes: "2026-12" });
-  const abas = await lerArquivo(await gerarXlsx({ abas: [H.abaLancamentos(lista), H.abaResumo(lista)] }), "horas.xlsx");
+  const abas = await lerArquivo(await gerarXlsx({ abas: [H.abaProgramacao(lista), H.abaResumo(lista)] }), "horas.xlsx");
   const tabelas = H.tabelasDoArquivo(abas);
-  assert.deepEqual(tabelas.map(t => t.nome), ["Lançamentos"], "o resumo não tem entrada e saída: fica de fora");
+  assert.deepEqual(tabelas.map(t => t.nome), ["PROGRAMAÇÃO H.E"], "o resumo não tem a jornada: fica de fora");
   const t = tabelas[0];
   let r = H.linhasDoExcel(t);
   assert.deepEqual(r.linhas.map(x => [x.n, x.repetido]), [[2, true], [3, true]], "já lançados: ficam de fora; a linha do total some");
@@ -191,7 +233,7 @@ test("anexar do Excel: a planilha que o site exporta volta igual (sem repetir)",
     [["2026-12-21", "MOTORISTA UM", "900", "07:00", "18:00", "01:00", "viagem"], ["2026-12-27", "MOTORISTA DOIS", "901", "08:00", "12:00", "", ""]]);
   const ids = H.importar(r.linhas.map(x => x.limpo));
   assert.equal(ids.length, 2);
-  assert.equal(H.totais(H.lancamentos()).extras, 120 + 240);
+  assert.equal(H.totais(H.lancamentos()).extras, 72 + 240);
   assert.equal(H.tirarImportados(ids), 2, "desfazer tira o que entrou");
   assert.equal(H.lancamentos().length, 0);
   D.apagarTudo();
@@ -218,8 +260,8 @@ test("anexar do Excel: o ponto com entrada e saída duas vezes e o nome no títu
   const r = H.linhasDoExcel(t, t.mapa, { frota: "903" });
   assert.equal(r.semHorario, 1, "a folga fica de fora, sem ser erro");
   const [seg, qua, ruim] = r.linhas;
-  assert.deepEqual([seg.n, seg.limpo.intervalo, H.calcular(seg.limpo).extras, seg.limpo.frota], [5, "01:00", 120, "903"]);
-  assert.deepEqual([qua.limpo.entrada, qua.limpo.intervalo, H.calcular(qua.limpo).extras, qua.limpo.obs], ["07:00", "01:30", 30, "chuva"]);
+  assert.deepEqual([seg.n, seg.limpo.intervalo, H.calcular(seg.limpo).extras, seg.limpo.frota], [5, "01:00", 72, "903"]);
+  assert.deepEqual([qua.limpo.entrada, qua.limpo.intervalo, H.calcular(qua.limpo).abaixo, qua.limpo.obs], ["07:00", "01:30", 18, "chuva"]);
   assert.equal(ruim.n, 8);
   assert.match(ruim.erros.entrada, /inválida/);
   const dom = r.linhas[3];
@@ -244,10 +286,41 @@ test("anexar do Excel: colunas com outros nomes, intervalo em minutos e linha re
   ] });
   assert.deepEqual([t.mapa.data, t.mapa.motorista, t.mapa.frota, t.mapa.entrada, t.mapa.saida, t.mapa.intervalo, t.mapa.obs], [0, 1, 2, 3, 4, 5, 6]);
   const r = H.linhasDoExcel(t);
-  assert.equal(H.calcular(r.linhas[0].limpo).extras, 60);
+  assert.equal(H.calcular(r.linhas[0].limpo).extras, 12);
   assert.deepEqual(r.linhas.map(x => x.repetido), [false, true], "a mesma linha duas vezes entra uma só");
   // a coluna escolhida na tela vale mais que a reconhecida
   const r2 = H.linhasDoExcel(t, { ...t.mapa, intervalo: -1 });
   assert.equal(r2.linhas[0].limpo.intervalo, "");
   assert.equal(H.acharTabela({ nome: "x", linhas: [["Motorista", "Total"], ["A", "1"]] }), null, "sem data, entrada e saída não é tabela de horas");
+});
+
+test("anexar do Excel: a PROGRAMAÇÃO H.E (Jornada em duas colunas, DATA e DIA)", async () => {
+  H.apagar();
+  // como a planilha: o título "Jornada" mesclado em cima do início e do fim,
+  // horas ora como texto, ora como hora do Excel
+  const bytes = await gerarXlsx({ aba: "PROGRAMAÇÃO H.E", mesclar: ["C1:D1"], cabecalho: "cinza",
+    colunas: ["Motorista", "Programação", "Jornada", "", "DATA", "DIA", "Operação"],
+    linhas: [
+      ["MOTORISTA UM", "FORTALEZA/CE X MOSSORÓ/RN", "07:50", "17:38", "26/12/2026", "SÁBADO", "OPERAÇÃO F100"],
+      ["MOTORISTA DOIS", "FORTALEZA/CE", { hora: 470 }, { hora: 720 }, "26/12/2026", "SÁBADO", "APOIO PÁTIO"],
+      ["MOTORISTA TRES", "JOÃO CÂMARA/RN X FORTALEZA/CE", "07:50", "17:38", "27/12/2026", "DOMINGO", "VINDA PARA MATRIZ"],
+    ] });
+  const [t] = H.tabelasDoArquivo(await lerArquivo(bytes, "Programacao_Operacional.xlsx"));
+  assert.equal(t.nome, "PROGRAMAÇÃO H.E");
+  assert.deepEqual([t.mapa.motorista, t.mapa.programacao, t.mapa.entrada, t.mapa.saida, t.mapa.data, t.mapa.operacao], [0, 1, 2, 3, 4, 6],
+    "a coluna sem título depois de Jornada é o fim; DATA vale mais que DIA");
+  const r = H.linhasDoExcel(t, t.mapa, { intervalo: "01:00" });
+  assert.ok(r.linhas.every(x => !Object.keys(x.erros).length));
+  const [um, dois, tres] = r.linhas.map(x => x.limpo);
+  assert.deepEqual([um.programacao, um.operacao, um.entrada, um.saida, um.intervalo], ["FORTALEZA/CE X MOSSORÓ/RN", "OPERAÇÃO F100", "07:50", "17:38", "01:00"],
+    "dia de mais de 6h sem intervalo na planilha: o intervalo padrão");
+  assert.deepEqual([H.calcular(um).extras, H.calcular(um).percentual], [528, 50]);
+  assert.deepEqual([dois.entrada, dois.saida, dois.intervalo, H.calcular(dois).extras], ["07:50", "12:00", "", 250], "meio período: sem intervalo");
+  assert.deepEqual([H.calcular(tres).extras, H.calcular(tres).percentual], [528, 100], "domingo a 100%");
+  assert.equal(H.linhasDoExcel(t, t.mapa, {}).linhas[0].limpo.intervalo, "", "sem o intervalo padrão, nada");
+
+  // a Jornada numa coluna só: "07:50 às 17:38"
+  const uma = H.acharTabela({ nome: "H.E", linhas: [["Motorista", "Jornada", "Data"], ["MOTORISTA UM", "07:50 às 17:38", "26/12/2026"]] });
+  assert.equal(uma.mapa.entrada, uma.mapa.saida);
+  assert.deepEqual(["entrada", "saida"].map(k => H.linhasDoExcel(uma).linhas[0].limpo[k]), ["07:50", "17:38"]);
 });

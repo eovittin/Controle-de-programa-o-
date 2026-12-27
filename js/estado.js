@@ -38,6 +38,7 @@ export const ui = {
   horasAba: "lancar",         // Controle de horas extras: lancar, resumo ou exportar
   horasMes: h.slice(0, 7),    // Controle de horas extras: o mês
   horasMotorista: "",         // Controle de horas extras: o motorista (vazio, todos)
+  horasBusca: "",             // Controle de horas extras: a busca (motorista, programação, operação)
 };
 
 let tudo = () => {}, corpo = () => {};

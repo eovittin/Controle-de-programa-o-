@@ -350,11 +350,16 @@ function nomesDasAbas(nomes) {
 }
 
 /** Uma aba: as linhas com o cabeçalho em negrito e congelado. A célula
- *  { minutos } vira duração ([h]:mm, que soma no Excel); número fica número;
- *  texto de data ou número em português vira data ou número. */
-function folha({ colunas, linhas }) {
+ *  { minutos } vira duração ([h]:mm, que soma no Excel) e { hora }, a hora
+ *  do dia (hh:mm); número fica número; texto de data ou número em português
+ *  vira data ou número. Opcionais: `cabecalho: "cinza"` (fundo cinza, letra
+ *  branca, centrado), `mesclar` (["C1:D1"]) e `larguras`. */
+function folha({ colunas, linhas, cabecalho: estilo = "", mesclar = [], larguras: fixas = null }) {
+  const sCab = estilo === "cinza" ? 5 : 2;
   const celula = (ref, t, cabecalho = false) => {
+    if (cabecalho && String(t ?? "") === "" && sCab === 5) return `<c r="${ref}" s="5"/>`;
     if (t && typeof t === "object" && Number.isFinite(t.minutos)) return `<c r="${ref}" s="4"><v>${t.minutos / 1440}</v></c>`;
+    if (t && typeof t === "object" && Number.isFinite(t.hora)) return `<c r="${ref}" s="6"><v>${t.hora / 1440}</v></c>`;
     if (typeof t === "number" && Number.isFinite(t) && !cabecalho) return `<c r="${ref}"><v>${t}</v></c>`;
     const s = String(t ?? "");
     if (s === "") return "";
@@ -364,16 +369,18 @@ function folha({ colunas, linhas }) {
       const n = numeroDe(s);
       if (n != null) return `<c r="${ref}"><v>${n}</v></c>`;
     }
-    return `<c r="${ref}" t="inlineStr"${cabecalho ? ' s="2"' : ""}><is><t xml:space="preserve">${escapar(s)}</t></is></c>`;
+    return `<c r="${ref}" t="inlineStr"${cabecalho ? ` s="${sCab}"` : ""}><is><t xml:space="preserve">${escapar(s)}</t></is></c>`;
   };
   const largo = v => v && typeof v === "object" ? 8 : String(v ?? "").length + 2;
   const todas = [colunas, ...linhas];
-  const larguras = colunas.map((c, i) => Math.min(50, Math.max(8, ...todas.slice(0, 500).map(l => largo(l[i])))));
+  const larguras = colunas.map((c, i) => Number.isFinite(fixas?.[i]) ? fixas[i] : Math.min(50, Math.max(8, ...todas.slice(0, 500).map(l => largo(l[i])))));
   const dados = todas.map((l, r) => `<row r="${r + 1}">${l.map((v, i) => celula(letraDe(i) + (r + 1), v, r === 0)).join("")}</row>`).join("");
   return `<worksheet ${NS_PLANILHA}>` +
     '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
     `<cols>${larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` +
-    `<sheetData>${dados}</sheetData></worksheet>`;
+    `<sheetData>${dados}</sheetData>` +
+    (mesclar.length ? `<mergeCells count="${mesclar.length}">${mesclar.map(r => `<mergeCell ref="${escapar(r)}"/>`).join("")}</mergeCells>` : "") +
+    "</worksheet>";
 }
 const NS_PLANILHA = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
 
@@ -402,16 +409,21 @@ export async function gerarXlsx({ aba = "Planilha", colunas, linhas, abas = null
       lista.map((_, k) => `<Relationship Id="rId${k + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${k + 1}.xml"/>`).join("") +
       `<Relationship Id="rId${n + 1}" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
     ["xl/styles.xml", XML + `<styleSheet ${NS}>` +
-      '<numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/><numFmt numFmtId="165" formatCode="[h]:mm"/></numFmts>' +
-      '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
-      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+      '<numFmts count="3"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/><numFmt numFmtId="165" formatCode="[h]:mm"/>' +
+      '<numFmt numFmtId="166" formatCode="hh:mm"/></numFmts>' +
+      '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>' +
+      '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FF666666"/><bgColor indexed="64"/></patternFill></fill></fills>' +
       '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
       '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
       '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
       '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
-      '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>' +
+      '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs>' +
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
     ...lista.map((a, k) => [`xl/worksheets/sheet${k + 1}.xml`, XML + folha(a)]),
   ]);

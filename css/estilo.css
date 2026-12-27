@@ -763,6 +763,27 @@ dialog#caixa:has(.form-frota) { width: min(760px, calc(100vw - 24px)); }
 .horas-tabela .h-feriado { display: block; font-size: 11px; font-weight: 700; color: var(--roxo-txt); max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .horas-tabela .h-abaixo { color: var(--laranja-txt); font-weight: 600; }
 .horas-tabela tfoot th, .horas-tabela tfoot td { border-bottom: 0; background: var(--papel2); font-weight: 750; }
+/* a PROGRAMAÇÃO H.E: como a planilha, agrupada por dia */
+.he-tabela .h-mot small, .he-tabela .h-jornada small, .he-tabela .h-op small,
+.hx-previa .h-jornada small { display: block; font-size: 11.5px; font-weight: 500; color: var(--fraco); }
+.he-tabela .h-prog { white-space: normal; min-width: 180px; max-width: 300px; }
+.he-tabela .h-op { white-space: normal; min-width: 200px; max-width: 360px; }
+.he-tabela .h-jornada { font-variant-numeric: tabular-nums; font-weight: 600; }
+.he-tabela .h-dia { font-size: 12px; font-weight: 650; letter-spacing: .02em; color: var(--fraco); }
+.he-tabela .h-falta { color: var(--muito-fraco); }
+.he-tabela .h-split { color: var(--fraco); font-weight: 600; font-size: 12px; }
+.he-tabela tr.h-grupo th { background: var(--marca-clara); border-bottom: 1px solid var(--linha); padding: 7px 10px; cursor: default; }
+.he-tabela tr.h-grupo:hover th { background: var(--marca-clara); }
+.h-grupo-in { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--texto); }
+.h-grupo-in > b { font-size: 14px; color: var(--marca-forte); }
+.h-grupo-conta { color: var(--fraco); }
+.h-grupo-conta b { color: var(--marca); }
+.h-grupo-in .vao { flex: 1; }
+.h-grupo-in .mini { background: var(--papel); }
+.h-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.h-chips .pilula.ativo { background: var(--marca); border-color: var(--marca); color: #fff; }
+.h-horario { grid-template-columns: repeat(3, minmax(0, 110px)); }
+.barra-horas input.busca { max-width: 280px; }
 .horas-cartao > .dica { border-top: 0; }
 .h-conta { font-size: 13px; padding: 10px 12px; border-radius: 10px; background: var(--papel2); color: var(--fraco); }
 .h-conta.tem { background: var(--azul-f); color: var(--azul-txt); }

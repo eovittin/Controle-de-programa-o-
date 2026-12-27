@@ -1,11 +1,12 @@
-// A tela Controle de horas extras (em Gestão): três abas — Lançamentos (cada
-// dia de cada motorista, com as horas que o site conta), Resumo por motorista
-// e Exportar Excel (o período, o motorista e o que vai na planilha). A
-// jornada da semana e os feriados da cidade ficam em "Jornada e feriados", e
-// "Anexar Excel" traz os dias de uma planilha (o ponto, ou a que o site
-// exportou), conferidos antes de lançar.
+// A tela Controle de horas extras (em Gestão), no formato da planilha
+// "PROGRAMAÇÃO H.E": três abas — Programação H.E (cada motorista em cada dia,
+// agrupado por dia: Motorista, Programação, Jornada, Data, Dia e Operação, e
+// as horas extras que o site conta), Resumo por motorista e Exportar Excel
+// (a mesma planilha, com as horas). A carga normal da semana, o horário
+// padrão e os feriados da cidade ficam em "Carga e feriados", e "Anexar
+// Excel" traz as linhas de uma planilha, conferidas antes de lançar.
 
-import { el, hoje, plural, brData, somaMes, nomeMes, diaDaSemana, diasNoMes, SEMANA, porExtenso } from "./util.js";
+import { el, hoje, plural, brData, somaMes, nomeMes, diaDaSemana, diasNoMes, SEMANA, porExtenso, ehData } from "./util.js";
 import * as H from "./horas.js";
 import { ui, redesenhar, redesenharCorpo } from "./estado.js";
 import { abrir, fechar, campo, entrada, lista as listaDeEscolha, mostrarErros } from "./caixas.js";
@@ -13,19 +14,34 @@ import { icone, avisar, baixar, segmentos } from "./ui.js";
 import { gerarXlsx, lerArquivo, ErroPlanilha } from "./excel.js";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const ABAS = [["lancar", "Lançamentos"], ["resumo", "Resumo por motorista"], ["exportar", "Exportar Excel"]];
+const ABAS = [["lancar", "Programação H.E"], ["resumo", "Resumo por motorista"], ["exportar", "Exportar Excel"]];
 const NAO_GUARDOU = "O navegador não deixou guardar. Janela anônima ou memória cheia?";
 
-const doMes = () => H.filtrar({ mes: ui.horasMes, motorista: ui.horasMotorista });
+const doMes = () => H.filtrar({ mes: ui.horasMes, motorista: ui.horasMotorista, busca: ui.horasBusca });
 
 function mudarMes(m) {
   ui.horasMes = m;
   redesenhar();
 }
 
+/** "2026-12-26" + 1 → "2026-12-27". */
+const somaDias = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+
+/** O dia que vem no formulário: no mês de hoje, o próximo sábado (ou hoje,
+ *  se é fim de semana); noutro mês, o primeiro sábado dele. */
+function diaSugerido() {
+  let d = ui.horasMes === hoje().slice(0, 7) ? hoje() : `${ui.horasMes}-01`;
+  if (diaDaSemana(d) === 6 && d === hoje()) return d;
+  while (diaDaSemana(d) !== 5) d = somaDias(d, 1);
+  return d;
+}
+
+/** "Sábado, 26/12" (com o feriado). */
+const tituloDoDia = iso => `${porExtenso(iso).split(",")[0]}, ${brData(iso).slice(0, 5)}`;
+
 export const horasExtras = {
   titulo: "Controle de horas extras",
-  nova: { rotulo: "Lançar horas", acao: () => abrirLancamento() },
+  nova: { rotulo: "Programar H.E", acao: () => abrirLancamento() },
   barra() {
     const mes = ui.horasMes, atual = hoje().slice(0, 7);
     const nomes = H.motoristas();
@@ -38,83 +54,105 @@ export const horasExtras = {
           el("b", { class: "nav-rot" }, nomeMes(mes)),
           el("button", { type: "button", class: "seta", "aria-label": "Próximo mês", onclick: () => mudarMes(somaMes(mes, 1)) }, "›")),
         mes !== atual ? el("button", { type: "button", class: "pilula", onclick: () => mudarMes(atual) }, "Este mês") : null,
+        el("input", { type: "search", class: "busca", value: ui.horasBusca, "aria-label": "Buscar na programação",
+          placeholder: "Buscar motorista, programação, operação…", oninput: e => { ui.horasBusca = e.target.value; redesenharCorpo(); } }),
         el("select", { "aria-label": "Motorista", onchange: e => { ui.horasMotorista = e.target.value; redesenharCorpo(); } },
           el("option", { value: "" }, "Todos os motoristas"),
           nomes.map(n => el("option", { value: n, selected: n === ui.horasMotorista }, n)))],
       el("span", { class: "vao" }),
-      el("button", { type: "button", onclick: escolherExcel, title: "Trazer os dias de uma planilha do Excel (.xlsx ou .csv)" }, icone("anexar"), "Anexar Excel"),
-      el("button", { type: "button", onclick: abrirConfig }, "Jornada e feriados"));
+      el("button", { type: "button", onclick: escolherExcel, title: "Trazer as linhas de uma planilha do Excel (.xlsx ou .csv), como a PROGRAMAÇÃO H.E" }, icone("anexar"), "Anexar Excel"),
+      el("button", { type: "button", onclick: abrirConfig, title: "A carga normal de cada dia, o horário padrão e os feriados" }, "Carga e feriados"));
   },
   corpo() {
     if (ui.horasAba === "exportar") return telaExportar();
     const lista = doMes();
     return el("div", { class: "horas" },
-      numeros(H.totais(lista)),
-      ui.horasAba === "resumo" ? resumo(lista) : lancamentos(lista));
+      numeros(H.totais(lista), lista),
+      ui.horasAba === "resumo" ? resumo(lista) : programacao(lista));
   },
 };
 
 // ── números e tabelas ────────────────────────────────────────────────────────
 
-function numeros(t) {
+function numeros(t, lista) {
   const num = (valor, rotulo, sub = "", classe = "") => el("div", { class: "num" + (classe ? " " + classe : "") },
     el("b", {}, valor), el("span", {}, rotulo), sub ? el("small", {}, sub) : null);
+  const dias = new Set(lista.map(l => l.data)).size;
   return el("div", { class: "nums nums-horas" },
-    num(H.hhmm(t.extras), "Horas extras no mês", `${H.decimal(t.extras).toLocaleString("pt-BR")} h em decimal`, t.extras ? "destaque" : ""),
-    num(H.hhmm(t.extras50), "Extras a 50%", "dias úteis e sábado"),
-    num(H.hhmm(t.extras100), "Extras a 100%", "domingo e feriado"),
-    num(H.hhmm(t.trabalhado), "Horas trabalhadas", plural(t.lancamentos, "lançamento", "lançamentos")),
-    num(String(t.motoristas), t.motoristas === 1 ? "Motorista" : "Motoristas", t.abaixo ? `${H.hhmm(t.abaixo)} abaixo da jornada` : ""));
+    num(H.hhmm(t.extras), "H.E. no mês", `${H.decimal(t.extras).toLocaleString("pt-BR")} h em decimal`, t.extras ? "destaque" : ""),
+    num(H.hhmm(t.extras50), "H.E. a 50%", "sábado e dias úteis"),
+    num(H.hhmm(t.extras100), "H.E. a 100%", "domingo e feriado"),
+    num(String(dias), dias === 1 ? "Dia programado" : "Dias programados", plural(t.lancamentos, "lançamento", "lançamentos")),
+    num(String(t.motoristas), t.motoristas === 1 ? "Motorista" : "Motoristas", `${H.hhmm(t.trabalhado)} trabalhadas`));
 }
 
 function vazio() {
+  if (ui.horasBusca || ui.horasMotorista) {
+    return el("section", { class: "cartao boas-vindas horas-vazio" },
+      el("h2", {}, `Nada encontrado em ${nomeMes(ui.horasMes).toLowerCase()}`),
+      el("p", {}, ui.horasBusca ? `Nenhuma linha com “${ui.horasBusca}”` + (ui.horasMotorista ? ` para ${ui.horasMotorista}.` : ".") : `Nada programado para ${ui.horasMotorista}.`),
+      el("div", { class: "botoes" }, el("button", { type: "button", onclick: () => { ui.horasBusca = ""; ui.horasMotorista = ""; redesenhar(); } }, "Ver todos")));
+  }
   return el("section", { class: "cartao boas-vindas horas-vazio" },
-    el("h2", {}, ui.horasMotorista ? `Nada lançado para ${ui.horasMotorista} em ${nomeMes(ui.horasMes).toLowerCase()}` : `Nada lançado em ${nomeMes(ui.horasMes).toLowerCase()}`),
-    el("p", {}, "Lance a entrada, a saída e o intervalo de cada dia: o site conta as horas trabalhadas, a jornada do dia e as extras — a 50%, ou a 100% no domingo e no feriado."),
-    el("p", { class: "dica" }, "Os motoristas do homem × frota (na Relação de frotas) aparecem como sugestão. Tudo fica neste navegador e vai no backup."),
-    el("p", { class: "dica" }, "Já tem as horas numa planilha? ", el("b", {}, "Anexar Excel"), " traz os dias dela: a data, o motorista, a frota, a entrada, a saída e o intervalo (ou o ponto com entrada e saída duas vezes)."),
+    el("h2", {}, `Nada programado em ${nomeMes(ui.horasMes).toLowerCase()}`),
+    el("p", {}, "Como na planilha PROGRAMAÇÃO H.E: cada linha é um motorista num dia — a programação (origem x destino), a jornada, o dia e a operação. " +
+      "O site conta as horas extras: a 50% no sábado e nos dias úteis, a 100% no domingo e no feriado."),
+    el("p", { class: "dica" }, "Já tem a planilha? ", el("b", {}, "Anexar Excel"), " traz as linhas dela. Os motoristas do homem × frota (na Relação de frotas) aparecem como sugestão."),
     el("div", { class: "botoes" },
-      el("button", { type: "button", class: "primario", onclick: () => abrirLancamento() }, icone("mais"), "Lançar horas"),
+      el("button", { type: "button", class: "primario", onclick: () => abrirLancamento() }, icone("mais"), "Programar H.E"),
       el("button", { type: "button", onclick: escolherExcel }, icone("anexar"), "Anexar Excel")));
 }
 
-function lancamentos(lista) {
+const TITULOS = ["Motorista", "Programação", "Jornada", "Data", "Dia", "Operação", "H.E.", "%"];
+
+/** A programação do mês, como a planilha, agrupada por dia. */
+function programacao(lista) {
   if (!lista.length) return vazio();
+  const abre = l => () => abrirLancamento(l);
   const linha = l => {
     const c = H.calcular(l);
-    return el("tr", { tabindex: "0", "aria-label": `${l.motorista}, ${brData(l.data)}: editar`, onclick: () => abrirLancamento(l),
-      onkeydown: e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); abrirLancamento(l); } } },
-    el("td", { class: "h-data" }, el("b", {}, brData(l.data).slice(0, 5)), " ", el("span", {}, SEMANA[diaDaSemana(l.data)]),
-      c.feriado ? el("small", { class: "h-feriado", title: c.feriado }, c.feriado) : null),
-    el("td", { class: "h-mot" }, l.motorista),
-    el("td", {}, l.frota),
-    el("td", { class: "h-num" }, l.entrada),
-    el("td", { class: "h-num" }, l.saida),
-    el("td", { class: "h-num" }, l.intervalo ? H.hhmm(H.minutos(l.intervalo)) : "—"),
-    el("td", { class: "h-num" }, H.hhmm(c.trabalhado)),
-    el("td", { class: "h-num" + (l.jornada ? " h-mudou" : "") }, H.hhmm(c.jornada)),
-    el("td", { class: "h-num h-extra" + (c.extras ? "" : " zero") }, c.extras ? H.hhmm(c.extras) : c.abaixo ? el("small", { class: "h-abaixo" }, `−${H.hhmm(c.abaixo)}`) : "—"),
-    el("td", {}, c.extras ? el("span", { class: "chip-f " + (c.percentual === 100 ? "c-roxo" : "c-azul") }, `${c.percentual}%`) : ""),
-    el("td", { class: "h-obs" }, l.obs));
+    return el("tr", { tabindex: "0", "aria-label": `${l.motorista}, ${brData(l.data)}: editar`, onclick: abre(l),
+      onkeydown: e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); abre(l)(); } } },
+    el("td", { class: "h-mot" }, l.motorista, l.frota ? el("small", {}, `frota ${l.frota}`) : null),
+    el("td", { class: "h-prog" }, l.programacao || el("span", { class: "h-falta" }, "—")),
+    el("td", { class: "h-jornada" }, `${l.entrada} – ${l.saida}`,
+      el("small", { class: l.jornada ? "h-mudou" : "" }, l.intervalo ? `intervalo ${H.hhmm(H.minutos(l.intervalo))}` : "sem intervalo", l.jornada ? ` · carga ${H.hhmm(c.jornada)}` : "")),
+    el("td", { class: "h-num" }, brData(l.data)),
+    el("td", { class: "h-dia" }, H.nomeDoDia(l.data), c.feriado ? el("small", { class: "h-feriado", title: c.feriado }, c.feriado) : null),
+    el("td", { class: "h-op" }, l.operacao || el("span", { class: "h-falta" }, "—"), l.obs ? el("small", {}, l.obs) : null),
+    el("td", { class: "h-num h-extra" + (c.extras ? "" : " zero") }, c.extras ? H.hhmm(c.extras) : c.abaixo ? el("small", { class: "h-abaixo", title: "Abaixo da carga normal" }, `−${H.hhmm(c.abaixo)}`) : "—"),
+    el("td", {}, c.extras ? el("span", { class: "chip-f " + (c.percentual === 100 ? "c-roxo" : "c-azul") }, `${c.percentual}%`) : ""));
+  };
+  const grupo = ({ data, lista: ls }) => {
+    const t = H.totais(ls), fer = H.feriado(data);
+    return [
+      el("tr", { class: "h-grupo" }, el("th", { scope: "rowgroup", colspan: String(TITULOS.length) },
+        el("div", { class: "h-grupo-in" },
+          el("b", {}, tituloDoDia(data)),
+          fer ? el("span", { class: "chip-f c-roxo" }, fer) : null,
+          el("span", { class: "h-grupo-conta" }, `${plural(t.motoristas, "motorista", "motoristas")} · `, el("b", {}, `${H.hhmm(t.extras)} H.E.`)),
+          el("span", { class: "vao" }),
+          el("button", { type: "button", class: "mini", onclick: () => abrirLancamento(null, { data }), title: "Programar mais um motorista neste dia" }, icone("mais"), "Programar"),
+          el("button", { type: "button", class: "mini", onclick: () => abrirRepetir(data, ls), title: "Repetir esta programação em outro dia (o domingo, o próximo sábado…)" }, "Repetir em outro dia")))),
+      ...ls.map(linha)];
   };
   const t = H.totais(lista);
   return el("section", { class: "cartao horas-cartao" },
-    el("div", { class: "rolagem" }, el("table", { class: "horas-tabela" },
-      el("thead", {}, el("tr", {}, ["Dia", "Motorista", "Frota", "Entrada", "Saída", "Intervalo", "Trabalhado", "Jornada", "Extras", "%", "Observação"]
-        .map((t, i) => el("th", { scope: "col", class: i >= 3 && i <= 8 ? "h-num" : "" }, t)))),
-      el("tbody", {}, lista.map(linha)),
+    el("div", { class: "rolagem" }, el("table", { class: "horas-tabela he-tabela" },
+      el("thead", {}, el("tr", {}, TITULOS.map((x, i) => el("th", { scope: "col", class: i === 3 || i === 6 ? "h-num" : "" }, x)))),
+      el("tbody", {}, H.porDia(lista).map(grupo)),
       el("tfoot", {}, el("tr", {},
-        el("th", { scope: "row", colspan: "6" }, `Total — ${plural(lista.length, "lançamento", "lançamentos")}`),
-        el("td", { class: "h-num" }, H.hhmm(t.trabalhado)), el("td", {}),
-        el("td", { class: "h-num h-extra" }, H.hhmm(t.extras)), el("td", { colspan: "2" }, `50%: ${H.hhmm(t.extras50)} · 100%: ${H.hhmm(t.extras100)}`))))),
-    el("p", { class: "frotas-pe dica" }, "Toque na linha para editar ou apagar. A jornada em itálico foi mudada só naquele dia."));
+        el("th", { scope: "row", colspan: "6" }, `Total — ${plural(lista.length, "lançamento", "lançamentos")} · ${H.hhmm(t.trabalhado)} trabalhadas`),
+        el("td", { class: "h-num h-extra" }, H.hhmm(t.extras)),
+        el("td", { class: "h-split" }, `50%: ${H.hhmm(t.extras50)} · 100%: ${H.hhmm(t.extras100)}`))))),
+    el("p", { class: "frotas-pe dica" }, "Toque na linha para editar ou apagar. Carga normal em itálico: mudada só naquele dia."));
 }
 
 function resumo(lista) {
   if (!lista.length) return vazio();
   const verDele = x => () => { ui.horasMotorista = x.motorista; ui.horasAba = "lancar"; redesenhar(); };
   const num = v => el("td", { class: "h-num" }, v);
-  const linha = x => el("tr", { tabindex: "0", title: "Ver os lançamentos deste motorista", onclick: verDele(x),
+  const linha = x => el("tr", { tabindex: "0", title: "Ver a programação deste motorista", onclick: verDele(x),
     onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); verDele(x)(); } } },
   el("td", { class: "h-mot" }, x.motorista),
   el("td", {}, x.frotas.join(", ")),
@@ -125,64 +163,83 @@ function resumo(lista) {
   el("td", { class: "h-num h-extra" }, H.hhmm(x.extras)),
   num(H.decimal(x.extras).toLocaleString("pt-BR")),
   num(x.abaixo ? H.hhmm(x.abaixo) : "—"));
-  const titulos = ["Motorista", "Frota", "Dias", "Trabalhado", "Extras 50%", "Extras 100%", "Total de extras", "Em decimal", "Abaixo da jornada"];
+  const titulos = ["Motorista", "Frota", "Dias", "Trabalhado", "H.E. 50%", "H.E. 100%", "Total de H.E.", "Em decimal", "Abaixo da carga"];
   const tabela = el("table", { class: "horas-tabela" },
     el("thead", {}, el("tr", {}, titulos.map((t, i) => el("th", { scope: "col", class: i >= 2 ? "h-num" : "" }, t)))),
     el("tbody", {}, H.resumo(lista).map(linha)));
   return el("section", { class: "cartao horas-cartao" },
     el("div", { class: "rolagem" }, tabela),
-    el("p", { class: "frotas-pe dica" }, "Toque no motorista para ver os lançamentos dele."));
+    el("p", { class: "frotas-pe dica" }, "Toque no motorista para ver a programação dele."));
 }
 
-// ── lançar ───────────────────────────────────────────────────────────────────
+// ── programar ────────────────────────────────────────────────────────────────
 
-/** O formulário do dia: data, motorista, frota, entrada, saída e intervalo;
- *  a conta aparece embaixo enquanto escreve. */
+/** O formulário, na ordem da planilha: motorista, programação, jornada
+ *  (início, fim e intervalo), dia e operação; a conta aparece embaixo
+ *  enquanto escreve. `padrao`: o que vem preenchido (o dia, a programação,
+ *  a operação e o horário de "Salvar e programar outro"). */
 function abrirLancamento(l = null, padrao = {}) {
-  const v = l || { data: padrao.data || (ui.horasMes === hoje().slice(0, 7) ? hoje() : `${ui.horasMes}-01`),
-    motorista: padrao.motorista ?? ui.horasMotorista, frota: "", entrada: "", saida: "", intervalo: "01:00", jornada: "", tipo: "auto", obs: "" };
-  const nomes = H.motoristas();
+  const hp = H.config().horario;
+  const v = l || { data: padrao.data || diaSugerido(), motorista: padrao.motorista ?? ui.horasMotorista, frota: "",
+    programacao: padrao.programacao || "", operacao: padrao.operacao || "",
+    entrada: padrao.entrada ?? hp.entrada, saida: padrao.saida ?? hp.saida, intervalo: padrao.intervalo ?? hp.intervalo, jornada: "", tipo: "auto", obs: "" };
   const f = {
-    data: entrada("h-data", v.data, { type: "date", required: true }),
     motorista: entrada("h-motorista", v.motorista, { list: "h-nomes", maxlength: 80, autofocus: l ? null : "", placeholder: "Nome do motorista" }),
     frota: entrada("h-frota", v.frota || H.frotaDe(v.motorista), { maxlength: 20, placeholder: "Ex.: 617" }),
+    programacao: entrada("h-programacao", v.programacao || "", { list: "h-progs", maxlength: 150, placeholder: "Ex.: FORTALEZA/CE X MOSSORÓ/RN" }),
     entrada: entrada("h-entrada", v.entrada, { type: "time" }),
     saida: entrada("h-saida", v.saida, { type: "time" }),
     intervalo: entrada("h-intervalo", v.intervalo, { type: "time" }),
+    data: entrada("h-data", v.data, { type: "date", required: true }),
+    operacao: entrada("h-operacao", v.operacao || "", { list: "h-ops", maxlength: 200, placeholder: "Ex.: OPERAÇÃO F100, APOIO PÁTIO" }),
     jornada: entrada("h-jornada", v.jornada, { type: "time" }),
     tipo: el("select", { id: "f-h-tipo", name: "tipo" }, Object.entries(H.TIPOS).map(([k, n]) =>
       el("option", { value: k, selected: k === (v.tipo || "auto") }, k === "auto" ? "Automático (100% domingo e feriado)" : n))),
     obs: el("textarea", { id: "f-h-obs", name: "obs", rows: 2, maxlength: 300 }, v.obs || ""),
   };
   const conta = el("p", { class: "h-conta", "aria-live": "polite" });
+  const diaDica = el("small", { class: "dica" });
+  const jornadaDica = el("small", { class: "dica" });
   const valores = () => Object.fromEntries(Object.entries(f).map(([k, c]) => [k, c.value]));
   const atualizar = () => {
     const x = valores();
-    const jornadaDia = H.jornadaDoDia(x.data);
-    f.jornada.placeholder = H.campoHora(jornadaDia);
-    jornadaDica.textContent = x.data ? `Vazio: ${H.hhmm(jornadaDia)} (${H.feriado(x.data) || porExtenso(x.data).split(",")[0].toLowerCase()}).` : "";
+    const carga = H.jornadaDoDia(x.data);
+    f.jornada.placeholder = H.campoHora(carga);
+    diaDica.textContent = x.data ? `${H.nomeDoDia(x.data)}${H.feriado(x.data) ? ` · ${H.feriado(x.data)}` : ""} · carga normal ${H.hhmm(carga)}` : "";
+    jornadaDica.textContent = x.data ? `Vazio: ${H.hhmm(carga)} (${H.feriado(x.data) || porExtenso(x.data).split(",")[0].toLowerCase()}).` : "";
+    for (const b of chips.children) b.classList.toggle("ativo", b.dataset.e === x.entrada && b.dataset.s === x.saida);
     const { erros } = H.conferir(x);
-    if (erros.entrada || erros.saida || erros.intervalo || erros.data) { conta.replaceChildren("Escreva a entrada e a saída para ver as horas."); conta.className = "h-conta"; return; }
+    if (erros.entrada || erros.saida || erros.intervalo || erros.data) { conta.replaceChildren("Escreva o início e o fim da jornada para ver as horas."); conta.className = "h-conta"; return; }
     const c = H.calcular(x);
     conta.className = "h-conta" + (c.extras ? " tem" : "");
-    conta.replaceChildren(`Trabalhou ${H.hhmm(c.trabalhado)} · jornada ${H.hhmm(c.jornada)} · `,
-      c.extras ? el("b", {}, `${H.hhmm(c.extras)} extras a ${c.percentual}%`) : c.abaixo ? `${H.hhmm(c.abaixo)} abaixo da jornada` : "sem extras",
+    conta.replaceChildren(`Trabalha ${H.hhmm(c.trabalhado)} · carga normal ${H.hhmm(c.jornada)} · `,
+      c.extras ? el("b", {}, `${H.hhmm(c.extras)} de H.E. a ${c.percentual}%`) : c.abaixo ? `${H.hhmm(c.abaixo)} abaixo da carga` : "sem H.E.",
       c.feriado ? ` (${c.feriado})` : c.domingo ? " (domingo)" : "");
   };
-  const jornadaDica = el("small", { class: "dica" });
+  const usar = h => () => { f.entrada.value = h.entrada; f.saida.value = h.saida; f.intervalo.value = h.intervalo; atualizar(); };
+  const chips = el("div", { class: "h-chips", role: "group", "aria-label": "Horários usados" },
+    H.horariosUsados().map(h => el("button", { type: "button", class: "pilula", dataset: { e: h.entrada, s: h.saida }, onclick: usar(h),
+      title: h.intervalo ? `Com ${H.hhmm(H.minutos(h.intervalo))} de intervalo` : "Sem intervalo" }, `${h.entrada} – ${h.saida}`)));
   f.motorista.addEventListener("change", () => { if (!f.frota.value) f.frota.value = H.frotaDe(f.motorista.value); });
   const form = el("form", { class: "form form-horas", oninput: atualizar, onchange: atualizar, onsubmit: e => { e.preventDefault(); salvar(false); } },
-    el("div", { class: "linha-2" }, campo("Dia", f.data, { nome: "data" }), campo("Motorista", f.motorista, { nome: "motorista" }), campo("Frota", f.frota, { nome: "frota" })),
-    el("div", { class: "linha-2" }, campo("Entrada", f.entrada, { nome: "entrada" }), campo("Saída", f.saida, { nome: "saida", dica: "Antes da entrada? Passou da meia-noite." }),
-      campo("Intervalo", f.intervalo, { nome: "intervalo", dica: "Almoço e descanso (horas:minutos)." })),
+    el("div", { class: "linha-2 h-linha-mot" }, campo("Motorista", f.motorista, { nome: "motorista" }), campo("Frota", f.frota, { nome: "frota" })),
+    campo("Programação", f.programacao, { nome: "programacao", dica: "Origem x destino, ou onde fica (ex.: FORTALEZA/CE)." }),
+    el("fieldset", { class: "grupo-form h-jornada-campos" }, el("legend", {}, "Jornada"),
+      chips,
+      el("div", { class: "linha-2" }, campo("Início", f.entrada, { nome: "entrada" }), campo("Fim", f.saida, { nome: "saida", dica: "Antes do início? Passou da meia-noite." }),
+        campo("Intervalo", f.intervalo, { nome: "intervalo", dica: "Almoço (vazio: sem intervalo)." }))),
+    el("div", { class: "linha-2" }, el("div", { class: "campo", dataset: { campo: "data" } }, el("label", { class: "rot", for: "f-h-data" }, "Data"), f.data, diaDica, el("small", { class: "erro", role: "alert" })),
+      campo("Operação", f.operacao, { nome: "operacao" })),
     conta,
     el("details", { class: "h-mais", open: !!(v.jornada || (v.tipo && v.tipo !== "auto")) || null },
-      el("summary", {}, "Jornada do dia e percentual"),
+      el("summary", {}, "Carga normal do dia e percentual"),
       el("div", { class: "linha-2" },
-        el("div", { class: "campo", dataset: { campo: "jornada" } }, el("label", { class: "rot", for: "f-h-jornada" }, "Jornada deste dia"), f.jornada, jornadaDica, el("small", { class: "erro", role: "alert" })),
-        campo("Percentual das extras", f.tipo, { nome: "tipo" }))),
+        el("div", { class: "campo", dataset: { campo: "jornada" } }, el("label", { class: "rot", for: "f-h-jornada" }, "Carga normal deste dia"), f.jornada, jornadaDica, el("small", { class: "erro", role: "alert" })),
+        campo("Percentual da H.E.", f.tipo, { nome: "tipo" }))),
     campo("Observação", f.obs, { nome: "obs" }),
-    listaDeEscolha("h-nomes", nomes));
+    listaDeEscolha("h-nomes", H.motoristas()),
+    listaDeEscolha("h-progs", H.sugestoes("programacao")),
+    listaDeEscolha("h-ops", H.sugestoes("operacao")));
   const salvar = outra => {
     const { limpo, erros } = H.conferir(valores());
     if (Object.keys(erros).length) return mostrarErros(form, erros);
@@ -193,29 +250,65 @@ function abrirLancamento(l = null, padrao = {}) {
     if (ui.horasAba === "exportar") ui.horasAba = "lancar";
     redesenhar();
     const c = H.calcular(limpo);
-    avisar(`${l ? "Salvo" : "Lançado"}: ${limpo.motorista}, ${brData(limpo.data)} — ${c.extras ? `${H.hhmm(c.extras)} extras a ${c.percentual}%` : "sem extras"}.`);
-    if (outra) setTimeout(() => abrirLancamento(null, { data: limpo.data }), 300);
+    avisar(`${l ? "Salvo" : "Programado"}: ${limpo.motorista}, ${tituloDoDia(limpo.data).toLowerCase()} — ${c.extras ? `${H.hhmm(c.extras)} de H.E. a ${c.percentual}%` : "sem H.E."}.`);
+    if (outra) {
+      const { data, programacao, operacao, entrada: e, saida, intervalo } = limpo;
+      setTimeout(() => abrirLancamento(null, { data, programacao, operacao, entrada: e, saida, intervalo, motorista: "" }), 300);
+    }
   };
-  abrir(l ? "Editar lançamento" : "Lançar horas", form, [
+  abrir(l ? "Editar programação" : "Programar H.E", form, [
     l ? el("button", { type: "button", class: "perigo-link", onclick: () => {
       const saiu = H.excluir(l.id);
       fechar();
       redesenhar();
-      if (saiu) avisar("Lançamento apagado.", { acao: () => { H.devolver(saiu); redesenhar(); }, tempo: 8000 });
+      if (saiu) avisar("Linha apagada.", { acao: () => { H.devolver(saiu); redesenhar(); }, tempo: 8000 });
     } }, "Apagar") : null,
     el("span", { class: "vao" }),
     el("button", { type: "button", onclick: fechar }, "Cancelar"),
-    l ? null : el("button", { type: "button", onclick: () => salvar(true), title: "Salva e abre outro lançamento no mesmo dia" }, "Salvar e lançar outro"),
-    el("button", { type: "button", class: "primario", onclick: () => salvar(false) }, l ? "Salvar" : "Lançar"),
+    l ? null : el("button", { type: "button", onclick: () => salvar(true), title: "Salva e abre outro no mesmo dia, com a mesma programação, operação e jornada" }, "Salvar e programar outro"),
+    el("button", { type: "button", class: "primario", onclick: () => salvar(false) }, l ? "Salvar" : "Programar"),
   ]);
   atualizar();
 }
 
-// ── jornada e feriados ───────────────────────────────────────────────────────
+/** Repete a programação de um dia (as linhas que aparecem) em outro. */
+function abrirRepetir(data, ls) {
+  const sugerido = diaDaSemana(data) === 5 ? somaDias(data, 1) : somaDias(data, 7);
+  const para = entrada("h-repetir", sugerido, { type: "date", required: true });
+  const conta = el("p", { class: "dica", "aria-live": "polite" });
+  const atualizar = () => {
+    conta.textContent = ehData(para.value) ? `Vai para ${tituloDoDia(para.value).toLowerCase()} (${H.nomeDoDia(para.value)}) com a mesma programação, jornada e operação. Quem já está nesse dia, no mesmo horário, não repete.` : "Escolha o dia.";
+  };
+  para.addEventListener("input", atualizar);
+  const repetir = () => {
+    if (!ehData(para.value) || para.value === data) return mostrarErros(form, { para: para.value === data ? "Escolha outro dia." : "Escolha o dia." });
+    const ids = H.repetirDia(data, para.value, ls);
+    fechar();
+    if (!ids.length) return avisar("Todos já estavam programados nesse dia.");
+    ui.horasMes = para.value.slice(0, 7);
+    redesenhar();
+    avisar(`${plural(ids.length, "motorista programado", "motoristas programados")} em ${tituloDoDia(para.value).toLowerCase()}.`,
+      { acao: () => { H.tirarImportados(ids); redesenhar(); }, tempo: 10000 });
+  };
+  const form = el("form", { class: "form", onsubmit: e => { e.preventDefault(); repetir(); } },
+    el("p", {}, `A programação de ${tituloDoDia(data).toLowerCase()}: `, el("b", {}, plural(ls.length, "linha", "linhas")), "."),
+    campo("Repetir em", para, { nome: "para" }),
+    conta);
+  abrir("Repetir em outro dia", form, [
+    el("span", { class: "vao" }),
+    el("button", { type: "button", onclick: fechar }, "Cancelar"),
+    el("button", { type: "button", class: "primario", onclick: repetir }, "Repetir"),
+  ]);
+  atualizar();
+}
+
+// ── carga e feriados ─────────────────────────────────────────────────────────
 
 function abrirConfig() {
   const c = H.config();
-  const jornada = SEMANA.map((d, i) => entrada(`h-j${i}`, H.campoHora(c.jornada[i]), { maxlength: 5, placeholder: "00:00", "aria-label": `Jornada de ${d}` }));
+  const hora = (id, valor, rotulo) => entrada(id, valor, { maxlength: 5, placeholder: "00:00", "aria-label": rotulo });
+  const horario = { entrada: hora("h-he", c.horario.entrada, "Início"), saida: hora("h-hs", c.horario.saida, "Fim"), intervalo: hora("h-hi", c.horario.intervalo, "Intervalo") };
+  const jornada = SEMANA.map((d, i) => hora(`h-j${i}`, H.campoHora(c.jornada[i]), `Carga normal de ${d}`));
   const linhas = el("div", { class: "h-feriados" });
   const linhaFeriado = (f = { data: "", nome: "" }) => {
     const li = el("div", { class: "h-feriado-linha" },
@@ -229,28 +322,39 @@ function abrirConfig() {
   const ano = Number(ui.horasMes.slice(0, 4));
   const nac = Object.entries(H.nacionais(ano)).sort(([a], [b]) => a.localeCompare(b));
   const form = el("form", { class: "form", onsubmit: e => e.preventDefault() },
-    el("fieldset", { class: "grupo-form" }, el("legend", {}, "Jornada de cada dia"),
-      el("p", { class: "dica" }, "O que passa da jornada é hora extra. Dia com jornada 00:00 (como o domingo): tudo é extra."),
+    el("fieldset", { class: "grupo-form" }, el("legend", {}, "Horário padrão"),
+      el("p", { class: "dica" }, "Vem preenchido ao programar. O intervalo também vale para as linhas do Excel sem intervalo (nos dias de mais de 6 h)."),
+      el("div", { class: "h-semana h-horario" },
+        el("label", {}, el("span", {}, "Início"), horario.entrada), el("label", {}, el("span", {}, "Fim"), horario.saida),
+        el("label", {}, el("span", {}, "Intervalo"), horario.intervalo))),
+    el("fieldset", { class: "grupo-form" }, el("legend", {}, "Carga normal de cada dia"),
+      el("p", { class: "dica" }, "O que passa da carga é hora extra. Com 00:00 (como sábado e domingo), o dia todo é H.E."),
       el("div", { class: "h-semana" }, SEMANA.map((d, i) => el("label", {}, el("span", {}, d), jornada[i])))),
     el("fieldset", { class: "grupo-form" }, el("legend", {}, "Feriados do estado e da cidade"),
-      el("p", { class: "dica" }, "No feriado a jornada é zero e as extras são a 100%. Os nacionais já contam."),
+      el("p", { class: "dica" }, "No feriado a carga é zero e a H.E. é a 100%. Os nacionais já contam."),
       linhas,
       el("button", { type: "button", class: "mini forte", onclick: () => linhaFeriado().querySelector("input").focus() }, icone("mais"), "Feriado"),
       el("details", {}, el("summary", {}, `Os nacionais de ${ano}`),
         el("ul", { class: "h-nacionais" }, nac.map(([d, n]) => el("li", {}, el("b", {}, brData(d).slice(0, 5)), ` ${n}`))))));
-  abrir("Jornada e feriados", form, [
-    el("button", { type: "button", class: "perigo-link", onclick: () => jornada.forEach((j, i) => { j.value = H.campoHora(H.JORNADA_PADRAO[i]); }) }, "Voltar ao padrão"),
+  const campos = [horario.entrada, horario.saida, horario.intervalo, ...jornada];
+  abrir("Carga e feriados", form, [
+    el("button", { type: "button", class: "perigo-link", onclick: () => {
+      jornada.forEach((j, i) => { j.value = H.campoHora(H.JORNADA_PADRAO[i]); });
+      Object.entries(H.HORARIO_PADRAO).forEach(([k, x]) => { horario[k].value = x; });
+    } }, "Voltar ao padrão"),
     el("span", { class: "vao" }),
     el("button", { type: "button", onclick: fechar }, "Cancelar"),
     el("button", { type: "button", class: "primario", onclick: () => {
-      const ruim = jornada.find(j => j.value.trim() && H.minutos(j.value) == null);
-      jornada.forEach(j => j.classList.toggle("invalido", j === ruim));
-      if (ruim) { avisar("Escreva a jornada em horas, como 08:00 ou 4:30."); return ruim.focus(); }
+      const precisa = [horario.entrada, horario.saida];
+      const ruim = campos.find(j => (j.value.trim() || precisa.includes(j)) && H.minutos(j.value) == null);
+      campos.forEach(j => j.classList.toggle("invalido", j === ruim));
+      if (ruim) { avisar("Escreva as horas como 07:50 ou 8:48."); return ruim.focus(); }
       const feriados = [...linhas.children].map(li => { const [d, n] = li.querySelectorAll("input"); return { data: d.value, nome: n.value }; }).filter(f => f.data);
-      const ok = H.mudarConfig({ jornada: jornada.map(j => H.minutos(j.value) ?? 0), feriados });
+      const ok = H.mudarConfig({ jornada: jornada.map(j => H.minutos(j.value) ?? 0), feriados,
+        horario: { entrada: horario.entrada.value, saida: horario.saida.value, intervalo: horario.intervalo.value } });
       fechar();
       redesenhar();
-      avisar(ok ? "Jornada e feriados salvos: as horas foram recontadas." : NAO_GUARDOU);
+      avisar(ok ? "Carga e feriados salvos: as horas foram recontadas." : NAO_GUARDOU);
     } }, "Salvar"),
   ]);
 }
@@ -290,6 +394,7 @@ function conferirExcel(tabelas, nomeArquivo) {
   let t = tabelas[0], mapa = { ...t.mapa };
   const motorista = entrada("hx-motorista", t.motorista, { list: "hx-nomes", maxlength: 80, placeholder: "Para as linhas sem motorista" });
   const frota = entrada("hx-frota", "", { maxlength: 20, placeholder: "Para as linhas sem frota" });
+  const intervalo = entrada("hx-intervalo", H.config().horario.intervalo, { type: "time" });
   const colunas = el("div", { class: "linha-2 hx-colunas" });
   const resumo = el("div", { class: "hx-resumo", "aria-live": "polite" });
   const botao = el("button", { type: "button", class: "primario" }, "Lançar");
@@ -299,25 +404,26 @@ function conferirExcel(tabelas, nomeArquivo) {
     const precisa = ["data", "entrada", "saida"].includes(c.id);
     const sel = el("select", { id: `f-hxc-${c.id}`, onchange: e => { mapa[c.id] = Number(e.target.value); atualizar(); } },
       el("option", { value: "-1" }, precisa ? "— escolha —" : "— não tem —"),
-      t.cabecalho.map((titulo, j) => titulo ? el("option", { value: String(j), selected: mapa[c.id] === j }, `${letra(j)} · ${titulo}`) : null));
+      t.cabecalho.map((titulo, j) => el("option", { value: String(j), selected: mapa[c.id] === j },
+        `${letra(j)} · ${titulo || (j > 0 && /jornada|hor[aá]rio/i.test(t.cabecalho[j - 1]) ? "(sem título, o fim da Jornada)" : "(sem título)")}`)));
     return campo(c.rotulo + (precisa ? " *" : ""), sel, { nome: c.id });
   }));
 
   const atualizar = () => {
-    const { linhas, semHorario } = H.linhasDoExcel(t, mapa, { motorista: motorista.value.trim(), frota: frota.value.trim() });
+    const { linhas, semHorario } = H.linhasDoExcel(t, mapa, { motorista: motorista.value.trim(), frota: frota.value.trim(), intervalo: intervalo.value });
     const comErro = linhas.filter(x => Object.keys(x.erros).length);
     const repetidas = linhas.filter(x => x.repetido);
     prontas = linhas.filter(x => !x.repetido && !Object.keys(x.erros).length);
     const falta = ["data", "entrada", "saida"].filter(c => mapa[c] < 0);
     botao.disabled = !prontas.length || falta.length > 0;
-    botao.textContent = prontas.length ? `Lançar ${plural(prontas.length, "dia", "dias")}` : "Lançar";
+    botao.textContent = prontas.length ? `Lançar ${plural(prontas.length, "linha", "linhas")}` : "Lançar";
     const t2 = H.totais(prontas.map(x => x.limpo));
     const primeiroErro = x => Object.values(x.erros)[0];
     resumo.replaceChildren(...[
       falta.length ? el("p", { class: "erro-txt" }, `Escolha a coluna de: ${falta.map(c => H.CAMPOS.find(x => x.id === c).rotulo.toLowerCase()).join(", ")}.`) : null,
       el("p", { class: "hx-conta" },
-        el("b", { class: "hx-ok" }, plural(prontas.length, "dia pronto", "dias prontos")), " para lançar",
-        prontas.length ? [" — ", el("b", {}, `${H.hhmm(t2.extras)} extras`), ` (50%: ${H.hhmm(t2.extras50)} · 100%: ${H.hhmm(t2.extras100)}) de ${plural(t2.motoristas, "motorista", "motoristas")}`] : "",
+        el("b", { class: "hx-ok" }, plural(prontas.length, "linha pronta", "linhas prontas")), " para lançar",
+        prontas.length ? [" — ", el("b", {}, `${H.hhmm(t2.extras)} de H.E.`), ` (50%: ${H.hhmm(t2.extras50)} · 100%: ${H.hhmm(t2.extras100)}) de ${plural(t2.motoristas, "motorista", "motoristas")}`] : "",
         repetidas.length ? el("span", {}, ` · ${plural(repetidas.length, "já lançado", "já lançados")} (fica${repetidas.length === 1 ? "" : "m"} de fora)`) : null,
         semHorario ? el("span", {}, ` · ${plural(semHorario, "dia sem horário", "dias sem horário")} (folga, falta) de fora`) : null),
       comErro.length ? el("div", { class: "hx-erros" },
@@ -325,14 +431,15 @@ function conferirExcel(tabelas, nomeArquivo) {
         el("ul", {}, comErro.slice(0, 6).map(x => el("li", {}, `Linha ${x.n}: ${primeiroErro(x)}`)),
           comErro.length > 6 ? el("li", {}, `e mais ${comErro.length - 6}…`) : null)) : null,
       prontas.length ? el("div", { class: "rolagem hx-previa" }, el("table", { class: "horas-tabela" },
-        el("thead", {}, el("tr", {}, ["Linha", "Dia", "Motorista", "Frota", "Entrada", "Saída", "Intervalo", "Extras"].map(x => el("th", { scope: "col" }, x)))),
+        el("thead", {}, el("tr", {}, ["Linha", "Motorista", "Programação", "Jornada", "Data", "Operação", "H.E."].map(x => el("th", { scope: "col" }, x)))),
         el("tbody", {}, prontas.slice(0, 8).map(({ n, limpo }) => {
           const c = H.calcular(limpo);
-          return el("tr", {}, el("td", {}, String(n)), el("td", {}, `${brData(limpo.data).slice(0, 5)} ${SEMANA[diaDaSemana(limpo.data)]}`),
-            el("td", { class: "h-mot" }, limpo.motorista), el("td", {}, limpo.frota), el("td", {}, limpo.entrada), el("td", {}, limpo.saida),
-            el("td", {}, limpo.intervalo || "—"), el("td", { class: "h-extra" + (c.extras ? "" : " zero") }, c.extras ? `${H.hhmm(c.extras)} (${c.percentual}%)` : "—"));
+          return el("tr", {}, el("td", {}, String(n)), el("td", { class: "h-mot" }, limpo.motorista), el("td", { class: "h-prog" }, limpo.programacao || "—"),
+            el("td", { class: "h-jornada" }, `${limpo.entrada} – ${limpo.saida}`, el("small", {}, limpo.intervalo ? `intervalo ${H.hhmm(H.minutos(limpo.intervalo))}` : "sem intervalo")),
+            el("td", {}, `${brData(limpo.data).slice(0, 5)} ${SEMANA[diaDaSemana(limpo.data)]}`), el("td", { class: "h-op" }, limpo.operacao || "—"),
+            el("td", { class: "h-extra" + (c.extras ? "" : " zero") }, c.extras ? `${H.hhmm(c.extras)} (${c.percentual}%)` : "—"));
         })),
-        prontas.length > 8 ? el("tfoot", {}, el("tr", {}, el("td", { colspan: "8" }, `e mais ${plural(prontas.length - 8, "dia", "dias")}`))) : null)) : null,
+        prontas.length > 8 ? el("tfoot", {}, el("tr", {}, el("td", { colspan: "7" }, `e mais ${plural(prontas.length - 8, "linha", "linhas")}`))) : null)) : null,
     ].filter(Boolean));
   };
 
@@ -345,6 +452,7 @@ function conferirExcel(tabelas, nomeArquivo) {
   };
   motorista.addEventListener("input", atualizar);
   frota.addEventListener("input", atualizar);
+  intervalo.addEventListener("input", atualizar);
   botao.addEventListener("click", () => {
     if (!prontas.length) return;
     const ids = H.importar(prontas.map(x => x.limpo));
@@ -354,21 +462,23 @@ function conferirExcel(tabelas, nomeArquivo) {
     ui.horasAba = "lancar";
     ui.horasMotorista = "";
     redesenhar();
-    avisar(`${plural(ids.length, "dia lançado", "dias lançados")} do Excel` + (meses[0] !== meses.at(-1) ? ` (de ${nomeMes(meses[0]).toLowerCase()} a ${nomeMes(meses.at(-1)).toLowerCase()})` : "") + ".",
+    avisar(`${plural(ids.length, "linha lançada", "linhas lançadas")} do Excel` + (meses[0] !== meses.at(-1) ? ` (de ${nomeMes(meses[0]).toLowerCase()} a ${nomeMes(meses.at(-1)).toLowerCase()})` : "") + ".",
       { acao: () => { H.tirarImportados(ids); redesenhar(); }, tempo: 12000 });
   });
 
   montarColunas();
-  abrir("Anexar Excel de horas", el("div", { class: "form form-horas-excel" },
+  abrir("Anexar Excel", el("div", { class: "form form-horas-excel" },
     el("p", { class: "dica quebra" }, nomeArquivo),
     tabelas.length > 1 ? campo("Aba da planilha", el("select", { id: "f-hx-aba", onchange: e => trocarAba(Number(e.target.value)) },
       tabelas.map((x, i) => el("option", { value: String(i) }, `${x.nome} (${plural(x.linhas.length, "linha", "linhas")})`))), { nome: "aba" }) : null,
     el("fieldset", { class: "grupo-form" }, el("legend", {}, "Qual coluna é qual"),
-      el("p", { class: "dica" }, "O site reconheceu pelos títulos; mude se alguma estiver errada. No ponto com entrada e saída duas vezes, o intervalo é o tempo entre a saída 1 e a entrada 2."),
+      el("p", { class: "dica" }, "O site reconheceu pelos títulos; mude se alguma estiver errada. Na PROGRAMAÇÃO H.E, a Jornada são duas colunas: o início e o fim. " +
+        "No ponto com entrada e saída duas vezes, o intervalo é o tempo entre a saída 1 e a entrada 2."),
       colunas),
-    el("fieldset", { class: "grupo-form" }, el("legend", {}, "Linhas sem motorista ou sem frota"),
+    el("fieldset", { class: "grupo-form" }, el("legend", {}, "O que a planilha não diz"),
       el("div", { class: "linha-2" }, campo("Motorista", motorista, { nome: "motorista", dica: "Uma aba por motorista? Escreva o nome aqui." }),
-        campo("Frota", frota, { nome: "frota", dica: "Vazio: a do homem × frota." })),
+        campo("Frota", frota, { nome: "frota", dica: "Vazio: a do homem × frota." }),
+        campo("Intervalo", intervalo, { nome: "intervalo", dica: "Nos dias de mais de 6 h sem intervalo (vazio: nenhum)." })),
       listaDeEscolha("hx-nomes", H.motoristas())),
     resumo), [
     el("button", { type: "button", onclick: fechar }, "Cancelar"),
@@ -397,12 +507,12 @@ function telaExportar() {
     const nada = !ls.length || (!exp.lancamentos && !exp.resumo);
     botao.disabled = nada;
     previa.replaceChildren(...[
-      ls.length ? el("p", {}, el("b", {}, plural(ls.length, "lançamento", "lançamentos")), ` de ${plural(t.motoristas, "motorista", "motoristas")} · `,
-        el("b", {}, `${H.hhmm(t.extras)} extras`), ` (50%: ${H.hhmm(t.extras50)} · 100%: ${H.hhmm(t.extras100)})`)
-        : el("p", { class: "vazio" }, "Nenhum lançamento nesse período" + (exp.motorista ? " para esse motorista." : ".")),
+      ls.length ? el("p", {}, el("b", {}, plural(ls.length, "linha", "linhas")), ` de ${plural(new Set(ls.map(l => l.data)).size, "dia", "dias")} e ${plural(t.motoristas, "motorista", "motoristas")} · `,
+        el("b", {}, `${H.hhmm(t.extras)} de H.E.`), ` (50%: ${H.hhmm(t.extras50)} · 100%: ${H.hhmm(t.extras100)})`)
+        : el("p", { class: "vazio" }, "Nada programado nesse período" + (exp.motorista ? " para esse motorista." : ".")),
       !exp.lancamentos && !exp.resumo ? el("p", { class: "erro-txt" }, "Marque pelo menos uma aba.") : null,
-      ls.length && (exp.lancamentos || exp.resumo) ? el("p", { class: "dica" }, `Abas: ${[exp.lancamentos ? "Lançamentos" : "", exp.resumo ? "Resumo por motorista" : ""].filter(Boolean).join(" e ")}. ` +
-        "As horas vão como duração (somam no Excel) e também em decimal, para multiplicar pelo valor da hora.") : null].filter(Boolean));
+      ls.length && (exp.lancamentos || exp.resumo) ? el("p", { class: "dica" }, `Abas: ${[exp.lancamentos ? "PROGRAMAÇÃO H.E" : "", exp.resumo ? "Resumo por motorista" : ""].filter(Boolean).join(" e ")}. ` +
+        "As H.E. vão como duração (somam no Excel) e também em decimal, para multiplicar pelo valor da hora.") : null].filter(Boolean));
   };
   const mexe = fn => e => { fn(e.target); atualizar(); };
   const radio = (valor, rotulo) => el("label", { class: "h-radio" },
@@ -418,7 +528,7 @@ function telaExportar() {
     el("span", {}, el("b", {}, rotulo), el("small", {}, dica)));
   const corpo = el("section", { class: "cartao h-exportar" },
     el("h2", {}, "Exportar para o Excel"),
-    el("p", { class: "dica" }, "Uma planilha .xlsx com os lançamentos e o resumo por motorista, pronta para a folha de pagamento."),
+    el("p", { class: "dica" }, "A planilha PROGRAMAÇÃO H.E, no mesmo formato da sua, com as horas extras contadas — e o resumo por motorista, para a folha de pagamento."),
     el("fieldset", { class: "grupo-form" }, el("legend", {}, "Período"),
       el("div", { class: "h-radios" }, radio("mes", "Um mês"), radio("datas", "De um dia a outro")),
       blocoMes, blocoDatas),
@@ -426,8 +536,8 @@ function telaExportar() {
       el("select", { "aria-label": "Motorista", onchange: mexe(t => { exp.motorista = t.value; }) },
         el("option", { value: "" }, "Todos os motoristas"), nomes.map(n => el("option", { value: n, selected: n === exp.motorista }, n)))),
     el("fieldset", { class: "grupo-form" }, el("legend", {}, "O que vai na planilha"),
-      marca("lancamentos", "Lançamentos", "Um dia por linha: entrada, saída, intervalo, trabalhado, jornada, extras e percentual, com o total."),
-      marca("resumo", "Resumo por motorista", "Uma linha por motorista: dias, horas trabalhadas, extras a 50% e a 100% e o total.")),
+      marca("lancamentos", "PROGRAMAÇÃO H.E", "Como a sua planilha: Motorista, Programação, Jornada (início e fim), DATA, DIA e Operação — e, depois, intervalo, horas trabalhadas, H.E., % e o total."),
+      marca("resumo", "Resumo por motorista", "Uma linha por motorista: dias, horas trabalhadas, H.E. a 50% e a 100% e o total.")),
     previa,
     el("div", { class: "botoes" }, botao));
   atualizar();
@@ -435,12 +545,12 @@ function telaExportar() {
 }
 
 async function exportar(lista) {
-  if (!lista.length) return avisar("Nenhum lançamento nesse período.");
-  const abas = [exp.lancamentos ? H.abaLancamentos(lista) : null, exp.resumo ? H.abaResumo(lista) : null].filter(Boolean);
+  if (!lista.length) return avisar("Nada programado nesse período.");
+  const abas = [exp.lancamentos ? H.abaProgramacao(lista) : null, exp.resumo ? H.abaResumo(lista) : null].filter(Boolean);
   if (!abas.length) return avisar("Marque pelo menos uma aba.");
   const p = periodo();
   const quando = p.mes || `${p.de || "inicio"}-a-${p.ate || "hoje"}`;
   const quem = exp.motorista ? "-" + exp.motorista.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "";
-  baixar(`horas-extras-${quando}${quem}.xlsx`, await gerarXlsx({ abas }), XLSX);
-  avisar("Planilha de horas extras baixada.");
+  baixar(`programacao-he-${quando}${quem}.xlsx`, await gerarXlsx({ abas }), XLSX);
+  avisar("Planilha PROGRAMAÇÃO H.E baixada.");
 }

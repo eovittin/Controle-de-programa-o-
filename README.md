@@ -28,7 +28,7 @@ do site, são públicas no GitHub Pages.
 | **Plano de mobilização** | O plano da engenharia, carreta por carreta, com o valor de cada uma (R$/km do conjunto × KM) e a **otimização de carga**: tirar carretas e ver a economia em R$. Ver [Plano de mobilização](#plano-de-mobilização). |
 | **Programação mensal** | O cadastro dos bens da frota (bem, placa, nome do bem, modelo e motorista) e o mês de cada um num quadro, dia a dia. Tocar no bem mostra o modelo, o motorista e as próximas programações do mês. Ver [Programação mensal](#programação-mensal). |
 | **Relação de frotas** | A planilha da relação de frotas (.xlsx) aberta no site: os números do alto (aluguel e particular, contrato não cadastrado, em posse de outra unidade, **disponíveis**, motoristas, inoperantes), uma tabela por aba com busca e filtros, a **ficha do bem** com o conjunto — o motorista e as carretas — e **editar** aqui (o bem, a tabela, linhas e colunas). No homem × frota, quem está **disponível**. Ver [Relação de frotas](#relação-de-frotas). |
-| **Controle de horas extras** | Cada dia de cada motorista (entrada, saída, intervalo): o site conta as horas trabalhadas, a jornada e as **extras a 50% e a 100%** (domingo e feriado). **Anexar Excel** (o ponto ou outra planilha de horas), resumo por motorista e **Exportar Excel**. Ver [Controle de horas extras](#controle-de-horas-extras). |
+| **Controle de horas extras** | No formato da planilha **PROGRAMAÇÃO H.E** (motorista, programação, jornada, data, dia, operação), agrupado por dia: o site conta as **H.E. a 50% e a 100%** (domingo e feriado). **Anexar Excel** (a própria planilha, o ponto…), repetir o dia, resumo por motorista e **Exportar Excel** no mesmo formato. Ver [Controle de horas extras](#controle-de-horas-extras). |
 
 Nas três: a **busca** (frota, o que fazer, onde, responsável — sem precisar de
 acento) e os filtros de **categoria** e de **situação** (em aberto, atrasadas,
@@ -460,48 +460,60 @@ a planilha nova (ela troca a de antes).
 
 ## Controle de horas extras
 
-Cada dia de cada motorista: **Lançar horas** (no alto) pede o dia, o
-motorista, a frota, a **entrada**, a **saída** e o **intervalo**, e mostra a
-conta enquanto escreve.
+No formato da planilha **PROGRAMAÇÃO H.E**: cada linha é um motorista num
+dia — **Motorista, Programação** (origem x destino), **Jornada** (início e
+fim), **Data, Dia** e **Operação** —, e o site conta as horas extras.
 
-- **A conta**: trabalhado = saída − entrada − intervalo (saída antes da
-  entrada passa da meia-noite); o que passa da **jornada do dia** é hora
-  extra — **a 50%** nos dias comuns, **a 100%** no domingo e no feriado. O
-  dia que ficou abaixo da jornada aparece em laranja (não desconta das
-  extras). Em *Jornada do dia e percentual* dá para mudar a jornada só
-  daquele dia e forçar 50% ou 100%.
-- **Jornada e feriados**: a jornada de cada dia da semana (de início, segunda
-  a sexta 8h, sábado 4h, domingo 0) e os **feriados do estado e da cidade**.
-  Os nacionais já contam (com a Sexta-feira Santa). Mudou? As horas são
-  recontadas.
-- **Lançamentos**: o mês (‹ ›) e o motorista; os números do alto (extras no
-  mês, a 50%, a 100%, horas trabalhadas, motoristas) e a tabela com o total.
-  Tocar na linha edita ou apaga (com *Desfazer*). **Salvar e lançar outro**
-  abre o próximo no mesmo dia.
-- **Resumo por motorista**: dias, horas trabalhadas, extras a 50% e a 100%, o
-  total (também em decimal) e as horas abaixo da jornada. Tocar no motorista
-  mostra os lançamentos dele.
-- **Anexar Excel** (na barra): traz os dias de uma planilha .xlsx ou .csv —
-  o ponto, o controle de cada motorista ou a que o próprio site exportou. O
-  site acha a linha de títulos e reconhece as colunas pelo nome (*Data*,
-  *Motorista*/*Nome*/*Colaborador*, *Frota*/*Placa*, *Entrada*, *Saída*,
+- **Programação H.E** (a primeira aba): o mês, agrupado por dia (*sábado,
+  05/12 — 11 motoristas · 87:32 H.E.*), com as colunas da planilha e, no fim,
+  a H.E. e o percentual. Em cada dia, **+ Programar** (mais um motorista
+  naquele dia) e **Repetir em outro dia** (a mesma programação no domingo,
+  no próximo sábado…; quem já está lá não repete; com *Desfazer*). Busca
+  (motorista, programação, operação, frota) e filtro por motorista. Tocar
+  na linha edita ou apaga (com *Desfazer*).
+- **Programar H.E** (no alto): o formulário na ordem da planilha. A jornada
+  já vem com o horário padrão (07:50 – 17:38, 1h de intervalo) e os
+  horários mais usados viram botões (07:50 – 12:00, …); a programação e a
+  operação sugerem o que já foi escrito. **Salvar e programar outro** abre o
+  próximo no mesmo dia, com a mesma programação, operação e jornada.
+- **A conta**: trabalhado = fim − início − intervalo (fim antes do início
+  passa da meia-noite); o que passa da **carga normal do dia** é H.E. — **a
+  50%** no sábado e nos dias úteis, **a 100%** no domingo e no feriado. A
+  carga de início: segunda a sexta **8:48** (07:50 às 17:38 com 1h de
+  intervalo, 44h na semana), sábado e domingo **zero** — o dia todo é H.E.
+  (sábado 07:50 – 17:38 = 8:48 de H.E.; 07:50 – 12:00 = 4:10). Em *Carga
+  normal do dia e percentual* dá para mudar só aquele dia.
+- **Carga e feriados**: o horário padrão, a carga normal de cada dia da
+  semana e os **feriados do estado e da cidade** (os nacionais já contam,
+  com a Sexta-feira Santa). Mudou? As horas são recontadas.
+- **Resumo por motorista**: dias, horas trabalhadas, H.E. a 50% e a 100%, o
+  total (também em decimal) e as horas abaixo da carga.
+- **Anexar Excel** (na barra): traz as linhas de uma planilha .xlsx ou .csv
+  — a própria **PROGRAMAÇÃO H.E** (a aba é achada sozinha, mesmo junto da
+  aba *Programação*; a *Jornada* em duas colunas, a do fim sem título), o
+  ponto, o controle de cada motorista ou a que o site exportou. As colunas
+  são reconhecidas pelo título (*Data*, *Motorista*, *Frota*/*Placa*,
+  *Programação*, *Operação*, *Jornada* ou *Entrada* e *Saída*,
   *Intervalo*/*Almoço*, *Observação*); no ponto com **Entrada | Saída |
   Entrada | Saída**, o intervalo é o tempo entre a primeira saída e a
-  segunda entrada. Sem a coluna do motorista (uma aba por motorista), o nome
-  vem do título acima da tabela (*Funcionário: FULANO*), do nome da aba ou
-  do campo da janela. Antes de lançar, a janela mostra qual coluna é qual
-  (dá para trocar), quantos dias entram, as extras, os que **já estavam
-  lançados** (não entram duas vezes), os dias de folga sem horário (ficam
-  de fora) e as **linhas com problema**, com o número da linha no Excel.
-  Lançou errado? *Desfazer* no aviso tira tudo o que entrou.
-- **Exportar Excel**: escolha o período (um mês, ou de um dia a outro), o
-  motorista (ou todos) e o que vai na planilha — **Lançamentos** e/ou
-  **Resumo por motorista**, cada um numa aba, com a linha de total. As horas
-  vão como **duração** (`[h]:mm`, soma no Excel) e também em decimal, para
-  multiplicar pelo valor da hora.
+  segunda entrada. A planilha sem intervalo ganha o do horário padrão nos
+  dias de mais de 6 h (dá para mudar na janela). Sem a coluna do motorista,
+  o nome vem do título acima da tabela, do nome da aba ou do campo da
+  janela. Antes de lançar, a janela mostra qual coluna é qual (dá para
+  trocar), quantas linhas entram e as H.E., as que **já estavam lançadas**
+  (não entram duas vezes), as folgas sem horário e as **linhas com
+  problema**, com o número da linha no Excel. *Desfazer* no aviso tira
+  tudo o que entrou.
+- **Exportar Excel**: o período (um mês, ou de um dia a outro), o motorista
+  (ou todos) e as abas — **PROGRAMAÇÃO H.E**, no mesmo formato da planilha
+  (cabeçalho cinza, *Jornada* em cima do início e do fim, *DATA*, *DIA* em
+  maiúsculas) e, depois, intervalo, horas trabalhadas, carga normal, H.E.,
+  percentual, H.E. a 50% e a 100%, em decimal, frota e observação, com a
+  linha de total; e o **Resumo por motorista**. As horas vão como duração
+  (`[h]:mm`, soma no Excel) e também em decimal.
 - Os motoristas do **homem × frota** (Relação de frotas) aparecem como
   sugestão, e a frota vem sozinha. Tudo fica neste navegador e vai no backup
-  e no link para outro aparelho.
+  e no link para outro aparelho — a planilha anexada não vai para o GitHub.
 
 ## Onde ficam os dados
 
@@ -527,7 +539,7 @@ de antes das mobilizações, dos planos ou do cadastro dos bens não mexe neles)
 Depois da primeira visita o site abre **sem internet** (`sw.js`), e no celular
 dá para instalá-lo na tela inicial ("Adicionar à tela de início"). Com
 internet, cada abertura já pega a versão mais nova do site; a cópia guardada
-só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v29*).
+só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v30*).
 
 ## Publicação (GitHub Pages)
 
@@ -580,7 +592,7 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/frotas.js` | a relação de frotas: reconhece as abas da planilha, os números, os filtros, a ficha e o conjunto do bem, os disponíveis e editar (células, linhas, colunas) |
 | `js/tela-frotas.js` | a tela Relação de frotas, a ficha do bem, editar, os disponíveis e carregar a planilha |
 | `js/horas.js` | as horas extras: a conta (jornada, feriados, 50% e 100%), lançamentos, resumo, ler a planilha anexada, as abas do Excel e o backup |
-| `js/tela-horas.js` | a tela Controle de horas extras: lançamentos, resumo, jornada e feriados, anexar e exportar Excel |
+| `js/tela-horas.js` | a tela Controle de horas extras: a programação H.E por dia, programar, repetir o dia, resumo, carga e feriados, anexar e exportar Excel |
 | `js/caixas.js` | as caixas: nova/editar, ficha, concluir, cancelar, confirmar |
 | `js/comum.js` | o que as telas dividem: filtros e a linha de um item |
 | `js/estado.js` | o que a tela está mostrando (mês, dia, filtros) |

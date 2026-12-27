@@ -1,24 +1,37 @@
-// O controle de horas extras (em Gestão): cada dia de cada motorista — a
-// entrada, a saída e o intervalo —, e o site conta as horas trabalhadas, a
-// jornada do dia e as extras: a 50%, ou a 100% no domingo e no feriado.
+// O controle de horas extras (em Gestão), no formato da planilha
+// "PROGRAMAÇÃO H.E": cada linha é um motorista num dia — a programação
+// (origem x destino), a jornada (início e fim, e o intervalo), o dia e a
+// operação —, e o site conta as horas trabalhadas e as horas extras: a 50%,
+// ou a 100% no domingo e no feriado.
 //
-// A jornada de cada dia da semana e os feriados do estado e da cidade ficam
-// na configuração (os nacionais já contam). Tudo fica neste navegador, vai
-// no backup e no link para outro aparelho, e sai em Excel (lançamentos e
-// resumo por motorista), com as horas como duração — soma no Excel.
+// A carga normal de cada dia da semana (de início, segunda a sexta 8:48 —
+// 07:50 às 17:38 com 1h de intervalo — e sábado e domingo zero), o horário
+// padrão e os feriados do estado e da cidade ficam na configuração (os
+// nacionais já contam). Tudo fica neste navegador, vai no backup e no link
+// para outro aparelho, e sai em Excel no mesmo formato da planilha.
 
 import { banco, gravar } from "./armazem.js";
-import { texto, novoId, ehData, diaDaSemana, SEMANA } from "./util.js";
+import { texto, novoId, ehData, diaDaSemana } from "./util.js";
 import * as FR from "./frotas.js";
 
 const LIMITE = 20000;
 
-/** Seg a sex 8h, sábado 4h, domingo 0 (em minutos; Seg = 0, como em util.js). */
-export const JORNADA_PADRAO = [480, 480, 480, 480, 480, 240, 0];
+/** A carga normal de cada dia, em minutos (Seg = 0, como em util.js): seg a
+ *  sex 8:48 (07:50 às 17:38 com 1h de intervalo, 44h na semana), sábado e
+ *  domingo zero — o dia todo é hora extra. */
+export const JORNADA_PADRAO = [528, 528, 528, 528, 528, 0, 0];
+/** O padrão das primeiras versões: quem nunca mudou passa para o novo. */
+const JORNADA_ANTIGA = [480, 480, 480, 480, 480, 240, 0];
+/** O horário que vem preenchido ao programar. */
+export const HORARIO_PADRAO = { entrada: "07:50", saida: "17:38", intervalo: "01:00" };
 
 export const TIPOS = { auto: "Automático", 50: "50%", 100: "100%" };
 
-const vazio = () => ({ lancamentos: [], config: { jornada: [...JORNADA_PADRAO], feriados: [] } });
+/** O nome do dia, como na planilha: "SÁBADO", "SEGUNDA-FEIRA". */
+export const DIAS = ["SEGUNDA-FEIRA", "TERÇA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SÁBADO", "DOMINGO"];
+export const nomeDoDia = iso => ehData(iso) ? DIAS[diaDaSemana(iso)] : "";
+
+const vazio = () => ({ lancamentos: [], config: { jornada: [...JORNADA_PADRAO], horario: { ...HORARIO_PADRAO }, feriados: [] } });
 
 /** O controle (sempre existe: banco.horas vazio é criado aqui). */
 export function horas() {
@@ -26,7 +39,11 @@ export function horas() {
   return banco.horas;
 }
 export const lancamentos = () => horas().lancamentos;
-export const config = () => horas().config;
+export function config() {
+  const c = horas().config;
+  if (!c.horario) c.horario = { ...HORARIO_PADRAO };
+  return c;
+}
 
 // ── horas e minutos ──────────────────────────────────────────────────────────
 
@@ -112,6 +129,8 @@ export function conferir(bruto) {
     data: ehData(b.data) ? b.data : "",
     motorista: texto(b.motorista, 80),
     frota: texto(b.frota, 20),
+    programacao: texto(b.programacao, 150),
+    operacao: texto(b.operacao, 200),
     entrada: minutos(b.entrada) != null ? campoHora(minutos(b.entrada)) : "",
     saida: minutos(b.saida) != null ? campoHora(minutos(b.saida)) : "",
     intervalo: minutos(b.intervalo) != null ? campoHora(minutos(b.intervalo)) : "",
@@ -122,16 +141,16 @@ export function conferir(bruto) {
   const erros = {};
   if (!limpo.data) erros.data = "Escolha o dia.";
   if (!limpo.motorista) erros.motorista = "Escreva o motorista.";
-  if (!limpo.entrada) erros.entrada = String(b.entrada ?? "").trim() ? "Hora inválida (ex.: 07:00)." : "Escreva a hora de entrada.";
-  if (!limpo.saida) erros.saida = String(b.saida ?? "").trim() ? "Hora inválida (ex.: 17:30)." : "Escreva a hora de saída.";
+  if (!limpo.entrada) erros.entrada = String(b.entrada ?? "").trim() ? "Hora inválida (ex.: 07:50)." : "Escreva o início da jornada.";
+  if (!limpo.saida) erros.saida = String(b.saida ?? "").trim() ? "Hora inválida (ex.: 17:38)." : "Escreva o fim da jornada.";
   if (String(b.intervalo ?? "").trim() && !limpo.intervalo) erros.intervalo = "Escreva o intervalo em horas (ex.: 01:00).";
-  if (String(b.jornada ?? "").trim() && !limpo.jornada) erros.jornada = "Escreva a jornada em horas (ex.: 08:00).";
+  if (String(b.jornada ?? "").trim() && !limpo.jornada) erros.jornada = "Escreva a carga em horas (ex.: 08:48).";
   if (limpo.entrada && limpo.saida) {
     if (limpo.entrada === limpo.saida) erros.saida = "A saída é a mesma hora da entrada.";
     else {
       const e = minutos(limpo.entrada), s = minutos(limpo.saida);
       const bruto = s > e ? s - e : s + 1440 - e;
-      if ((minutos(limpo.intervalo) ?? 0) >= bruto) erros.intervalo = "O intervalo é maior que o tempo entre a entrada e a saída.";
+      if ((minutos(limpo.intervalo) ?? 0) >= bruto) erros.intervalo = "O intervalo é maior que o tempo entre o início e o fim.";
     }
   }
   return { limpo, erros };
@@ -176,12 +195,21 @@ export function devolver({ l, pos }) {
   salvar();
 }
 
-/** A jornada da semana (minutos, Seg a Dom) e os feriados próprios. */
-export function mudarConfig({ jornada, feriados }) {
+/** A carga normal da semana (minutos, Seg a Dom), o horário padrão e os feriados próprios. */
+export function mudarConfig({ jornada, horario, feriados }) {
   const c = config();
-  if (Array.isArray(jornada)) c.jornada = JORNADA_PADRAO.map((p, i) => Number.isFinite(jornada[i]) ? Math.max(0, Math.min(1440, Math.round(jornada[i]))) : p);
+  if (Array.isArray(jornada)) c.jornada = limparJornada(jornada);
+  if (horario) c.horario = limparHorario(horario);
   if (Array.isArray(feriados)) c.feriados = limparFeriados(feriados);
   return salvar();
+}
+
+const limparJornada = j => JORNADA_PADRAO.map((p, i) => Number.isFinite(j[i]) ? Math.max(0, Math.min(1440, Math.round(j[i]))) : p);
+
+function limparHorario(h) {
+  const hora = (v, padrao) => minutos(v) != null ? campoHora(minutos(v)) : padrao;
+  return { entrada: hora(h?.entrada, HORARIO_PADRAO.entrada), saida: hora(h?.saida, HORARIO_PADRAO.saida),
+    intervalo: String(h?.intervalo ?? "").trim() === "" ? "" : hora(h.intervalo, HORARIO_PADRAO.intervalo) };
 }
 
 function limparFeriados(lista) {
@@ -192,11 +220,59 @@ function limparFeriados(lista) {
 
 // ── escolher e somar ─────────────────────────────────────────────────────────
 
-/** Os lançamentos do período (de/até, inclusive; ou o mês "aaaa-mm") e do
- *  motorista (vazio, todos). */
-export function filtrar({ mes = "", de = "", ate = "", motorista = "" } = {}) {
+/** Os lançamentos do período (de/até, inclusive; ou o mês "aaaa-mm"), do
+ *  motorista (vazio, todos) e da busca (motorista, frota, programação,
+ *  operação ou observação; sem acento). */
+export function filtrar({ mes = "", de = "", ate = "", motorista = "", busca = "" } = {}) {
   const ini = mes ? `${mes}-01` : de, fim = mes ? `${mes}-31` : ate;
-  return lancamentos().filter(l => (!ini || l.data >= ini) && (!fim || l.data <= fim) && (!motorista || l.motorista === motorista));
+  const termos = semAcentoMin(busca).split(" ").filter(Boolean);
+  const casa = l => !termos.length || termos.every(t => semAcentoMin([l.motorista, l.frota, l.programacao, l.operacao, l.obs].join(" ")).includes(t));
+  return lancamentos().filter(l => (!ini || l.data >= ini) && (!fim || l.data <= fim) && (!motorista || l.motorista === motorista) && casa(l));
+}
+
+/** Os dias da lista, na ordem: [{ data, lista }] (a programação vem por dia). */
+export function porDia(lista) {
+  const dias = new Map();
+  for (const l of lista) {
+    if (!dias.has(l.data)) dias.set(l.data, []);
+    dias.get(l.data).push(l);
+  }
+  return [...dias].map(([data, ls]) => ({ data, lista: ls }));
+}
+
+/** O que já foi escrito num campo (programação, operação), do mais usado
+ *  para o menos — as sugestões do formulário. */
+export function sugestoes(campo, max = 80) {
+  const conta = new Map();
+  for (const l of lancamentos()) if (l[campo]) conta.set(l[campo], (conta.get(l[campo]) || 0) + 1);
+  return [...conta].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR")).slice(0, max).map(([v]) => v);
+}
+
+/** Os horários mais usados (início e fim), com o padrão e o meio período
+ *  primeiro: [{ entrada, saida, intervalo }]. */
+export function horariosUsados(max = 4) {
+  const h = config().horario;
+  const lista = [{ entrada: h.entrada, saida: h.saida, intervalo: h.intervalo }, { entrada: h.entrada, saida: "12:00", intervalo: "" }];
+  const conta = new Map();
+  for (const l of lancamentos()) {
+    const k = `${l.entrada}|${l.saida}`;
+    if (!conta.has(k)) conta.set(k, { n: 0, entrada: l.entrada, saida: l.saida, intervalo: l.intervalo });
+    conta.get(k).n++;
+  }
+  for (const x of [...conta.values()].sort((a, b) => b.n - a.n)) lista.push(x);
+  const vistos = new Set();
+  return lista.filter(x => minutos(x.entrada) != null && minutos(x.saida) != null && x.entrada !== x.saida && !vistos.has(`${x.entrada}|${x.saida}`) && vistos.add(`${x.entrada}|${x.saida}`))
+    .slice(0, max).map(({ entrada, saida, intervalo }) => ({ entrada, saida, intervalo: intervalo || "" }));
+}
+
+/** Repete a programação de um dia em outro (quem já está no outro dia, com
+ *  o mesmo horário, não repete). Devolve os ids novos, para desfazer. */
+export function repetirDia(de, para, lista = lancamentos().filter(l => l.data === de)) {
+  if (!ehData(para) || para === de) return [];
+  const ja = new Set(lancamentos().filter(l => l.data === para).map(l => `${semAcentoMin(l.motorista)}|${l.entrada}|${l.saida}`));
+  const novos = lista.filter(l => l.data === de && !ja.has(`${semAcentoMin(l.motorista)}|${l.entrada}|${l.saida}`))
+    .map(({ id, criadoEm, atualizadoEm, ...resto }) => ({ ...resto, data: para }));
+  return importar(novos);
 }
 
 /** Os totais de uma lista: trabalhado, extras a 50% e a 100%, abaixo da jornada. */
@@ -253,52 +329,63 @@ export function frotaDe(nome) {
 const br = iso => iso.split("-").reverse().join("/");
 const dur = min => ({ minutos: min });
 
-/** A aba dos lançamentos (com a linha de total), para excel.gerarXlsx. */
-export function abaLancamentos(lista) {
-  const colunas = ["Data", "Dia", "Motorista", "Frota", "Entrada", "Saída", "Intervalo", "Trabalhado", "Jornada do dia",
-    "Horas extras", "Percentual", "Extras 50%", "Extras 100%", "Extras (h decimal)", "Feriado", "Observação"];
+const hora = min => min == null ? "" : { hora: min };
+
+/** A aba "PROGRAMAÇÃO H.E", como a planilha: Motorista, Programação, Jornada
+ *  (início e fim, com o título nas duas colunas), DATA, DIA e Operação — e,
+ *  depois, as horas que o site conta e a linha de total. */
+export function abaProgramacao(lista) {
+  const colunas = ["Motorista", "Programação", "Jornada", "", "DATA", "DIA", "Operação", "Intervalo", "Horas trabalhadas",
+    "Carga normal", "H.E.", "%", "H.E. 50%", "H.E. 100%", "H.E. (h decimal)", "Frota", "Observação"];
   const linhas = lista.map(l => {
     const c = calcular(l);
-    return [br(l.data), SEMANA[diaDaSemana(l.data)], l.motorista, l.frota, dur(minutos(l.entrada)), dur(minutos(l.saida)),
+    const dia = nomeDoDia(l.data) + (c.feriado ? ` (${c.feriado.toUpperCase()})` : "");
+    return [l.motorista, l.programacao || "", hora(minutos(l.entrada)), hora(minutos(l.saida)), br(l.data), dia, l.operacao || "",
       dur(minutos(l.intervalo) ?? 0), dur(c.trabalhado), dur(c.jornada), dur(c.extras), c.extras ? `${c.percentual}%` : "",
-      dur(c.percentual === 50 ? c.extras : 0), dur(c.percentual === 100 ? c.extras : 0), decimal(c.extras), c.feriado, l.obs];
+      dur(c.percentual === 50 ? c.extras : 0), dur(c.percentual === 100 ? c.extras : 0), decimal(c.extras), l.frota, l.obs];
   });
   const t = totais(lista);
-  linhas.push(["Total", "", "", "", "", "", "", dur(t.trabalhado), "", dur(t.extras), "", dur(t.extras50), dur(t.extras100), decimal(t.extras), "", ""]);
-  return { aba: "Lançamentos", colunas, linhas };
+  linhas.push([`Total — ${t.lancamentos} ${t.lancamentos === 1 ? "lançamento" : "lançamentos"}`, "", "", "", "", "", "", "", dur(t.trabalhado), "",
+    dur(t.extras), "", dur(t.extras50), dur(t.extras100), decimal(t.extras), "", ""]);
+  return { aba: "PROGRAMAÇÃO H.E", colunas, linhas, mesclar: ["C1:D1"], cabecalho: "cinza",
+    larguras: [40, 44, 9, 9, 13, 16, 52, 10, 11, 10, 9, 7, 10, 10, 11, 9, 30] };
 }
 
 /** A aba do resumo por motorista (com a linha de total). */
 export function abaResumo(lista) {
-  const colunas = ["Motorista", "Frota", "Dias lançados", "Horas trabalhadas", "Extras 50%", "Extras 100%", "Total de extras",
-    "Extras 50% (h decimal)", "Extras 100% (h decimal)", "Abaixo da jornada"];
+  const colunas = ["Motorista", "Frota", "Dias", "Horas trabalhadas", "H.E. 50%", "H.E. 100%", "Total de H.E.",
+    "H.E. 50% (h decimal)", "H.E. 100% (h decimal)", "Abaixo da carga"];
   const linhas = resumo(lista).map(r => [r.motorista, r.frotas.join(", "), r.dias, dur(r.trabalhado), dur(r.extras50), dur(r.extras100),
     dur(r.extras), decimal(r.extras50), decimal(r.extras100), dur(r.abaixo)]);
   const t = totais(lista);
   linhas.push(["Total", "", "", dur(t.trabalhado), dur(t.extras50), dur(t.extras100), dur(t.extras), decimal(t.extras50), decimal(t.extras100), dur(t.abaixo)]);
-  return { aba: "Resumo por motorista", colunas, linhas };
+  return { aba: "Resumo por motorista", colunas, linhas, cabecalho: "cinza" };
 }
 
 // ── anexar do Excel ──────────────────────────────────────────────────────────
 //
-// A planilha de horas (o ponto, o controle de cada um, ou a que o site mesmo
-// exportou): as colunas são reconhecidas pelo título — Data, Motorista,
-// Frota, Entrada, Saída, Intervalo, Observação; ou o ponto com Entrada 1,
-// Saída 1, Entrada 2, Saída 2 (o intervalo é o tempo entre a saída 1 e a
-// entrada 2). Sem a coluna do motorista (uma aba por motorista), o nome vem
-// do título acima da tabela ("Motorista: FULANO") ou do nome da aba.
+// A planilha de horas — a "PROGRAMAÇÃO H.E" (Motorista, Programação,
+// Jornada em duas colunas, DATA, DIA, Operação), o ponto, o controle de cada
+// um, ou a que o site mesmo exportou: as colunas são reconhecidas pelo
+// título — Data, Motorista, Frota, Programação, Operação, Jornada (ou
+// Entrada e Saída), Intervalo, Observação; ou o ponto com Entrada 1, Saída 1,
+// Entrada 2, Saída 2 (o intervalo é o tempo entre a saída 1 e a entrada 2).
+// Sem a coluna do motorista (uma aba por motorista), o nome vem do título
+// acima da tabela ("Motorista: FULANO") ou do nome da aba.
 
 const semAcentoMin = v => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Os campos que o site lê da planilha, com os títulos que reconhece. */
 export const CAMPOS = [
-  { id: "data", rotulo: "Data", acha: /^(data|dia|date|data do (servico|dia|trabalho)|dt)$/ },
+  { id: "data", rotulo: "Data", acha: /^(data|date|data do (servico|dia|trabalho)|dt)$/, senao: /^dia$/ },
   { id: "motorista", rotulo: "Motorista", acha: /^(motorista|nome|colaborador|funcionario|condutor|operador|nome do (motorista|colaborador|funcionario))$/ },
   { id: "frota", rotulo: "Frota", acha: /^(frota|bem|cavalo|veiculo|placa|n frota|no frota)$/ },
-  { id: "entrada", rotulo: "Entrada", acha: /^(entrada|entrada 1|1 entrada|ent 1|ent|inicio|hora (de )?entrada|hora inicial|inicio da jornada)$/ },
+  { id: "programacao", rotulo: "Programação (origem x destino)", acha: /^(programacao|rota|trecho|percurso|itinerario|origem x destino|origem destino|origem e destino)$/ },
+  { id: "operacao", rotulo: "Operação", acha: /^(operacao|servico|atividade|descricao)$/ },
+  { id: "entrada", rotulo: "Jornada: início", acha: /^(entrada|entrada 1|1 entrada|ent 1|ent|inicio|hora (de )?entrada|hora inicial|inicio da jornada)$/ },
   { id: "saidaAlmoco", rotulo: "Saída 1 (início do intervalo)", acha: /^(saida 1|1 saida|sai 1|saida almoco|saida intervalo|inicio (do )?intervalo)$/ },
   { id: "voltaAlmoco", rotulo: "Entrada 2 (fim do intervalo)", acha: /^(entrada 2|2 entrada|ent 2|volta almoco|retorno|retorno (do )?(almoco|intervalo)|fim (do )?intervalo)$/ },
-  { id: "saida", rotulo: "Saída", acha: /^(saida|saida 2|2 saida|sai 2|fim|termino|hora (de )?saida|hora final|fim da jornada)$/ },
+  { id: "saida", rotulo: "Jornada: fim", acha: /^(saida|saida 2|2 saida|sai 2|fim|termino|hora (de )?saida|hora final|fim da jornada)$/ },
   { id: "intervalo", rotulo: "Intervalo", acha: /^(intervalo|almoco|refeicao|pausa|descanso|intervalo (de )?(almoco|refeicao))$/ },
   { id: "obs", rotulo: "Observação", acha: /^(obs|observacao|observacoes|historico|ocorrencia)$/ },
 ];
@@ -346,9 +433,17 @@ export function horaDaCelula(v, { duracao = false } = {}) {
 export function mapear(cabecalho) {
   const ids = cabecalho.map(semAcentoMin), usados = new Set(), mapa = {};
   for (const c of CAMPOS) {
-    const j = ids.findIndex((id, k) => !usados.has(k) && id && c.acha.test(id));
+    let j = ids.findIndex((id, k) => !usados.has(k) && id && c.acha.test(id));
+    if (j < 0 && c.senao) j = ids.findIndex((id, k) => !usados.has(k) && id && c.senao.test(id));
     mapa[c.id] = j;
     if (j >= 0) usados.add(j);
+  }
+  // a "Jornada" da PROGRAMAÇÃO H.E: o título nas duas colunas (início e
+  // fim; a do fim sem título) ou numa só ("07:50 às 17:38")
+  const jj = ids.findIndex((id, k) => !usados.has(k) && /^(jornada|horario|jornada programada|horario da jornada)$/.test(id));
+  if (jj >= 0 && mapa.entrada < 0 && mapa.saida < 0) {
+    mapa.entrada = jj;
+    mapa.saida = jj + 1 < cabecalho.length && !ids[jj + 1] ? jj + 1 : jj;
   }
   // o ponto com "Entrada | Saída | Entrada | Saída" (sem número): a primeira
   // saída e a segunda entrada são o intervalo; a saída é a última
@@ -400,6 +495,12 @@ export const tabelasDoArquivo = abas => abas.map(acharTabela).filter(Boolean);
 
 const chaveDoDia = l => `${l.data}|${semAcentoMin(l.motorista)}|${l.entrada}|${l.saida}`;
 
+/** "07:50 às 17:38", "07:50-17:38", "07:50 / 17:38" → ["07:50", "17:38"]. */
+function duasHoras(t) {
+  const m = String(t ?? "").match(/\d{1,2}(?::\d{2}|h\d{0,2})/gi) || [];
+  return m.length >= 2 ? [m[0], m[1]] : [String(t ?? "").trim(), ""];
+}
+
 /** As linhas da tabela, prontas para lançar: [{ n, limpo, erros, repetido }],
  *  e as que ficam de fora sem ser erro (vazias, total, folga): `semHorario`.
  *  `mapa` pode ter sido mudado na tela; `padrao`: o motorista e a frota de
@@ -407,11 +508,15 @@ const chaveDoDia = l => `${l.data}|${semAcentoMin(l.motorista)}|${l.entrada}|${l
 export function linhasDoExcel(tabela, mapa = tabela.mapa, padrao = {}) {
   const pega = (cel, campo) => mapa[campo] >= 0 ? String(cel[mapa[campo]] ?? "").trim() : "";
   const ja = new Set(lancamentos().map(chaveDoDia));
+  const umaColuna = mapa.entrada >= 0 && mapa.entrada === mapa.saida;
+  // o intervalo de quem não tem (a planilha não diz): só nos dias de mais de 6h
+  const intervaloPadrao = minutos(padrao.intervalo) ?? 0;
   const prontas = [];
   let semHorario = 0;
   for (const { n, celulas } of tabela.linhas) {
-    const dataTxt = pega(celulas, "data"), ent = pega(celulas, "entrada");
-    let sai = pega(celulas, "saida");
+    const dataTxt = pega(celulas, "data");
+    let ent = pega(celulas, "entrada"), sai = pega(celulas, "saida");
+    if (umaColuna) [ent, sai] = duasHoras(ent);
     if (!celulas.some(c => String(c ?? "").trim())) continue;
     // o ponto com um período só (o segundo par vazio): a saída é a saída 1
     let s1 = horaDaCelula(pega(celulas, "saidaAlmoco"));
@@ -427,9 +532,10 @@ export function linhasDoExcel(tabela, mapa = tabela.mapa, padrao = {}) {
     // o intervalo: a coluna dele, ou a saída 1 e a entrada 2 do ponto
     let intervalo = horaDaCelula(pega(celulas, "intervalo"), { duracao: true });
     if (intervalo == null && s1 != null && e2 != null) intervalo = e2 >= s1 ? e2 - s1 : e2 + 1440 - s1;
+    if (intervalo == null && mapa.intervalo < 0 && e != null && sd != null && intervaloPadrao && (sd > e ? sd - e : sd + 1440 - e) > 360) intervalo = intervaloPadrao;
     const bruto = {
       data: dataDaCelula(dataTxt), motorista: pega(celulas, "motorista") || padrao.motorista || tabela.motorista || "",
-      frota: pega(celulas, "frota") || padrao.frota || "", entrada: e == null ? ent || "" : campoHora(e), saida: sd == null ? sai || "" : campoHora(sd),
+      frota: pega(celulas, "frota") || padrao.frota || "", programacao: pega(celulas, "programacao"), operacao: pega(celulas, "operacao"), entrada: e == null ? ent || "" : campoHora(e), saida: sd == null ? sai || "" : campoHora(sd),
       intervalo: !intervalo ? "" : campoHora(Math.min(intervalo, 1439)), obs: pega(celulas, "obs"),
     };
     if (!bruto.frota && bruto.motorista) bruto.frota = frotaDe(bruto.motorista);
@@ -483,7 +589,9 @@ export function sanear(bruto) {
   }
   r.lancamentos.sort(ordem);
   const c = bruto.config || {};
-  if (Array.isArray(c.jornada)) r.config.jornada = JORNADA_PADRAO.map((p, i) => Number.isFinite(c.jornada[i]) ? Math.max(0, Math.min(1440, Math.round(c.jornada[i]))) : p);
+  // a jornada do padrão antigo (nunca mudada) passa para o novo
+  if (Array.isArray(c.jornada) && c.jornada.join() !== JORNADA_ANTIGA.join()) r.config.jornada = limparJornada(c.jornada);
+  if (c.horario) r.config.horario = limparHorario(c.horario);
   if (Array.isArray(c.feriados)) r.config.feriados = limparFeriados(c.feriados);
   return { horas: r, ignorados };
 }
