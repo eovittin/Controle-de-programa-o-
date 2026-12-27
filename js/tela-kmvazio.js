@@ -6,7 +6,7 @@
 // - Tabela de preços: o valor do KM, a porcentagem do KM vazio, a diária e a
 //   locação de cada tipo, para editar quando mudar.
 
-import { el, hoje, plural, semAcento } from "./util.js";
+import { el, hoje, plural, semAcento, nomeMes } from "./util.js";
 import * as K from "./kmvazio.js";
 import * as P from "./precos.js";
 import { lerArquivo, gerarXlsx, ErroPlanilha } from "./excel.js";
@@ -62,9 +62,26 @@ arquivo.addEventListener("change", async () => {
   }
 });
 
+/** A busca e os filtros do Controle, limpos (a linha nova fica à vista). */
+function limparFiltrosKm() {
+  ui.buscaKm = "";
+  ui.kmFrota = "";
+  ui.kmMes = "";
+  ui.kmTipo = "";
+}
+
+/** Os filtros da tabela e o que está escolhido neles (o que não aparece
+ *  mais na tabela não conta). */
+function filtrosKm(t) {
+  const f = K.filtrosDaTabela(t);
+  const vale = (filtro, v) => filtro.opcoes.includes(v) ? v : "";
+  const escolha = { frota: vale(f.frota, ui.kmFrota), mes: vale(f.mes, ui.kmMes), tipo: vale(f.tipo, ui.kmTipo) };
+  return { f, escolha, ativo: !!(ui.buscaKm.trim() || escolha.frota || escolha.mes || escolha.tipo) };
+}
+
 function importar(nomeArquivo, aba) {
   K.criar({ arquivo: nomeArquivo, aba: aba.nome, colunas: aba.tabela.colunas, linhas: aba.tabela.linhas });
-  ui.buscaKm = "";
+  limparFiltrosKm();
   ui.kmLimite = 300;
   ui.kmAba = "controle";
   redesenhar();
@@ -99,7 +116,7 @@ function adicionarLinha() {
   const t = K.tabela();
   if (!t) return;
   const l = K.novaLinha();
-  ui.buscaKm = "";
+  limparFiltrosKm();
   ui.kmLimite = Math.max(ui.kmLimite, t.linhas.length);
   ui.kmAba = "controle";
   redesenhar();
@@ -133,6 +150,7 @@ export const kmvazio = {
         placeholder: "Buscar frota, motorista, data…",
         oninput: e => { ui.buscaKm = e.target.value; redesenharCorpo(); },
       }),
+      seletoresKm(t),
       el("span", { class: "km-origem" }, t.arquivo ? `${t.arquivo}${t.aba ? " · " + t.aba : ""}` : "Tabela feita aqui"),
       el("button", { type: "button", onclick: baixarExcel }, icone("baixar"), "Baixar Excel"),
       el("button", { type: "button", onclick: carregar }, "Trocar planilha"));
@@ -160,6 +178,24 @@ const formatarColuna = (nome, n) => /r\$|valor/.test(semAcento(nome)) ? P.reais(
 
 // ── a aba Controle ───────────────────────────────────────────────────────────
 
+/** Os filtros da barra: frota, mês e tipo do conjunto (o que a tabela tem). */
+function seletoresKm(t) {
+  const { f, escolha } = filtrosKm(t);
+  const seletor = (filtro, valor, rotulo, todos, nome, mudar) => filtro.col >= 0 && filtro.opcoes.length
+    ? el("select", { "aria-label": rotulo, onchange: e => { mudar(e.target.value); redesenharCorpo(); } },
+      el("option", { value: "" }, todos),
+      filtro.opcoes.map(v => el("option", { value: v, selected: v === valor }, nome(v))))
+    : null;
+  return [
+    seletor(f.frota, escolha.frota, "Frota", "Todas as frotas", v => v, v => { ui.kmFrota = v; }),
+    seletor(f.mes, escolha.mes, "Mês", "Todos os meses", nomeMes, v => { ui.kmMes = v; }),
+    seletor(f.tipo, escolha.tipo, "Tipo do conjunto", "Todos os tipos", v => {
+      const tipo = P.acharTipo(v);
+      return tipo && tipo.descricao ? `${v} — ${tipo.descricao}` : v;
+    }, v => { ui.kmTipo = v; }),
+  ];
+}
+
 function tabelaDaTela(t) {
   const deNumero = K.colunasDeNumero(t);
   const iKm = K.colunaKm(t, deNumero);
@@ -175,7 +211,8 @@ function tabelaDaTela(t) {
   const faltando = t.linhas.filter(l => (pelaEstrada && temRota(l) && semKm(l)) ||
     (emReais && temTipo(l) && !(l.c[valorCol.valor] || "").trim() && (!semKm(l) || (pelaEstrada && temRota(l)))));
 
-  const visiveis = t.linhas.filter(l => K.casaBusca(l, ui.buscaKm));
+  const filtro = filtrosKm(t);
+  const visiveis = t.linhas.filter(l => K.casaBusca(l, ui.buscaKm) && K.passaFiltros(l, filtro.f, filtro.escolha));
   const mostrar = visiveis.slice(0, ui.kmLimite);
   const posicao = new Map(t.linhas.map((l, i) => [l.id, i + 1]));
   const iFrota = t.colunas.findIndex(c => /^frota/i.test(c.trim()));
@@ -278,7 +315,7 @@ function tabelaDaTela(t) {
           // Enter: a mesma coluna na linha de baixo; na última, uma linha nova
           const prox = tr.nextElementSibling?.querySelector(`input[data-col="${i}"]`);
           if (prox) prox.focus();
-          else if (!ui.buscaKm) adicionarLinha();
+          else if (!filtro.ativo) adicionarLinha();
         },
       }))),
       el("td", {}, el("button", { type: "button", class: "del", tabindex: "-1", title: "Excluir a linha", "aria-label": "Excluir a linha",
@@ -351,7 +388,8 @@ function tabelaDaTela(t) {
   const frotas = iFrota >= 0 ? new Set(visiveis.map(l => (l.c[iFrota] || "").trim().toUpperCase()).filter(Boolean)).size : 0;
   const nums = el("div", { class: "nums nums-km" },
     el("div", { class: "num" }, el("b", {}, String(visiveis.length)),
-      el("span", {}, ui.buscaKm ? `linhas na busca (de ${t.linhas.length})` : visiveis.length === 1 ? "linha" : "linhas")),
+      el("span", {}, filtro.ativo ? `${visiveis.length === 1 ? "linha" : "linhas"} no filtro (de ${t.linhas.length})`
+        : visiveis.length === 1 ? "linha" : "linhas")),
     iKm >= 0 ? el("div", { class: "num" }, kmNum, el("span", {}, `${t.colunas[iKm]} (total)`)) : null,
     emReais ? el("div", { class: "num destaque-num" }, valorNum, el("span", {}, `${t.colunas[valorCol.valor]} (total)`)) : null,
     iFrota >= 0 ? el("div", { class: "num" }, el("b", {}, String(frotas)), el("span", {}, frotas === 1 ? "frota" : "frotas")) : null);
@@ -394,7 +432,9 @@ function tabelaDaTela(t) {
         ? el("button", { type: "button", class: "largo", onclick: () => { ui.kmLimite += 500; redesenharCorpo(); } },
           `Mostrar mais (${visiveis.length - mostrar.length} de ${visiveis.length} ainda não aparecem)`)
         : null,
-      !visiveis.length ? el("p", { class: "vazio" }, ui.buscaKm ? "Nenhuma linha com essa busca." : "Nenhuma linha ainda.") : null,
+      !visiveis.length ? el("p", { class: "vazio" }, filtro.ativo ? ["Nenhuma linha com esses filtros. ",
+        el("button", { type: "button", class: "link-acao", onclick: () => { limparFiltrosKm(); redesenhar(); } }, "Limpar filtros")]
+        : "Nenhuma linha ainda.") : null,
       el("button", { type: "button", class: "largo", onclick: adicionarLinha }, "+ Nova linha"),
       el("p", { class: "dica" }, "Toque numa célula para escrever. Enter desce para a linha de baixo (na última, cria uma nova). " +
         "Toque no nome de uma coluna para renomear ou excluir. Tudo fica guardado sozinho neste navegador.")));
@@ -591,7 +631,7 @@ function lancar(r, distancia) {
   por(valor.porKm, P.comoCelula(r.porKmVazio));
   por(valor.valor, P.comoCelula(r.kmVazio));
   ui.kmAba = "controle";
-  ui.buscaKm = "";
+  limparFiltrosKm();
   ui.kmLimite = Math.max(ui.kmLimite, t.linhas.length);
   redesenhar();
   mostrarLinha(l.id)?.classList.add("acabou-de-entrar");

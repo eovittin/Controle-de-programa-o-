@@ -13,14 +13,20 @@ export const ui = {
   busca: "",
   categoria: "",
   periodo: "mes",             // Lista
-  filtro: "todas",            // Lista
+  filtro: "todas",            // Agenda, Semana e Lista: a situação (comum.js: SITUACOES)
   filtroMob: "abertas",       // Mobilizações
   mesMob: "",                 // Mobilizações: "2026-11", ou "" para todos os meses
   buscaKm: "",                // Controle de KM vazio
+  kmFrota: "",                // Controle de KM vazio: o filtro de frota ("F-617")
+  kmMes: "",                  // Controle de KM vazio: o filtro de mês ("2026-11")
+  kmTipo: "",                 // Controle de KM vazio: o filtro do tipo do conjunto
   kmLimite: 300,              // Controle de KM vazio: quantas linhas aparecem
   kmAba: "controle",          // Controle de KM vazio: controle, calculadora ou precos
   calc: {},                   // a Calculadora de KM: origem, destino, km, dias, tipo
   plano: "",                  // Plano de mobilização: o id do plano na tela
+  buscaPlano: "",             // Plano de mobilização: a busca nas carretas
+  rotaPlano: "",              // Plano de mobilização: a rota (a chave; vazio, todas)
+  filtroPlano: "todas",       // Plano de mobilização: a situação (planos.js: FILTROS)
   mesBens: h.slice(0, 7),     // Programação mensal: o mês
   buscaBens: "",              // Programação mensal: a busca
   filtroBens: "todos",        // Programação mensal: todos, ocupados, livres ou sem motorista

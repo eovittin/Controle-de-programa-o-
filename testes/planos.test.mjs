@@ -155,6 +155,83 @@ test("mudar a rota de uma carreta desfaz a carga que ia para ela de outra rota",
   assert.equal(PL.achar(p.id).carretas.find(x => x.id === c.id).vaiPara, "");
 });
 
+test("alterar origem e destino da rota: todas as carretas dela, e o KM só fica se o lugar é o mesmo", () => {
+  const { p, a, b, c, d } = planoDeExemplo();
+  const velha = PL.chaveRota(MOS, NAT);
+  PL.definirKm(p.id, velha, 280, { auto: true });
+  PL.otimizar(p.id, c.id, { sai: true, vaiPara: a.id });
+
+  // só a escrita: o KM e a otimização ficam
+  let r = PL.mudarRota(p.id, velha, { origem: "  MOSSORO - RN ", destino: "Natal/RN" });
+  assert.deepEqual([r.n, r.nova, r.juntou], [3, velha, false]);
+  let plano = PL.achar(p.id);
+  assert.deepEqual(plano.carretas.filter(x => x.numero <= 3).map(x => [x.origem, x.destino]),
+    Array(3).fill(["MOSSORO - RN", "Natal/RN"]), "as três, a 03 escrita de outro jeito também");
+  assert.equal(plano.kms[velha].km, 280);
+  assert.equal(plano.carretas.find(x => x.id === c.id).vaiPara, a.id);
+
+  // outro lugar: o KM da rota velha sai (calcula de novo); a otimização entre elas fica
+  r = PL.mudarRota(p.id, velha, { origem: "Areia Branca, RN", destino: NAT });
+  const nova = PL.chaveRota("Areia Branca, RN", NAT);
+  assert.deepEqual([r.n, r.nova, r.juntou], [3, nova, false]);
+  plano = PL.achar(p.id);
+  assert.equal(plano.kms[velha], undefined);
+  assert.equal(plano.kms[nova], undefined);
+  assert.equal(PL.contas(plano).linhas.get(a.id).valor, null, "sem KM até calcular");
+  assert.equal(plano.carretas.find(x => x.id === c.id).vaiPara, a.id, "mudaram juntas: a carga continua indo para a 01");
+  assert.deepEqual(PL.rotas(plano).map(x => x.carretas.length), [3, 1]);
+
+  // para uma rota que já está no plano: junta, com o KM dela
+  PL.definirKm(p.id, PL.chaveRota(FOR, NAT), 520);
+  r = PL.mudarRota(p.id, nova, { origem: FOR, destino: NAT });
+  assert.equal(r.juntou, true);
+  plano = PL.achar(p.id);
+  assert.deepEqual(PL.rotas(plano).map(x => x.carretas.map(y => y.numero)), [[1, 2, 3, 4]]);
+  assert.equal(PL.contas(plano).linhas.get(b.id).valor, 24 * 520);
+
+  // invertida (a volta) é outra rota
+  r = PL.mudarRota(p.id, PL.chaveRota(FOR, NAT), { origem: NAT, destino: FOR });
+  assert.deepEqual([r.n, r.nova, r.juntou], [4, PL.chaveRota(NAT, FOR), false]);
+  void d;
+});
+
+test("alterar a rota: o que não serve não muda nada", () => {
+  const { p } = planoDeExemplo();
+  const velha = PL.chaveRota(MOS, NAT);
+  assert.deepEqual(PL.mudarRota(p.id, velha, { origem: "", destino: NAT }).erros, { origem: "Escreva a origem." });
+  assert.deepEqual(PL.mudarRota(p.id, velha, { origem: NAT, destino: "NATAL - RN" }).erros, { destino: "O destino é o mesmo lugar da origem." });
+  assert.ok(PL.mudarRota(p.id, "lugar|nenhum", { origem: MOS, destino: FOR }).erros.origem);
+  assert.ok(PL.mudarRota("nao-existe", velha, { origem: MOS, destino: FOR }).erros.origem);
+  assert.deepEqual(PL.rotas(PL.achar(p.id)).map(r => r.carretas.length), [3, 1]);
+});
+
+test("filtrar as carretas: busca, rota e situação", () => {
+  const { p, a, b, c, d } = planoDeExemplo();
+  PL.editarCarreta(p.id, b.id, { ...b, numero: "2", peso: "15", frota: "617", carga: "Contrapeso de lança" });
+  PL.definirKm(p.id, PL.chaveRota(MOS, NAT), 280);
+  PL.otimizar(p.id, c.id, { sai: true, vaiPara: a.id });
+  const plano = PL.achar(p.id);
+  const k = PL.contas(plano);
+  const nums = f => [...PL.filtrar(plano, k, f)].map(id => plano.carretas.find(x => x.id === id).numero).sort();
+  assert.deepEqual(nums({}), [1, 2, 3, 4]);
+  assert.deepEqual(nums({ rota: PL.chaveRota(FOR, NAT) }), [4]);
+  assert.deepEqual(nums({ filtro: "saem" }), [3]);
+  assert.deepEqual(nums({ filtro: "ficam" }), [1, 2, 4]);
+  assert.deepEqual(nums({ filtro: "recebem" }), [1]);
+  assert.deepEqual(nums({ filtro: "semValor" }), [4], "a rota de Fortaleza ainda sem KM");
+  assert.deepEqual(nums({ filtro: "semFrota" }), [1, 3, 4]);
+  assert.deepEqual(nums({ filtro: "naoexiste" }), [1, 2, 3, 4]);
+  assert.deepEqual(nums({ busca: "F-617" }), [2]);
+  assert.deepEqual(nums({ busca: "617" }), [2]);
+  assert.deepEqual(nums({ busca: "contrapeso" }), [2]);
+  assert.deepEqual(nums({ busca: "prancha" }), [2], "pelo conjunto");
+  assert.deepEqual(nums({ busca: "fortaleza" }), [4]);
+  assert.deepEqual(nums({ busca: "03" }), [3]);
+  assert.deepEqual(nums({ busca: "bloco", filtro: "ficam" }), [1]);
+  assert.deepEqual(nums({ busca: "mossoro", rota: PL.chaveRota(FOR, NAT) }), []);
+  void d;
+});
+
 test("duplicar o plano copia as carretas e a otimização, com ids novos", () => {
   const { p, a, c } = planoDeExemplo();
   PL.definirKm(p.id, PL.chaveRota(MOS, NAT), 280);

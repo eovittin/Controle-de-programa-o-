@@ -102,6 +102,61 @@ export function definirKm(planoId, chave, km, { auto = false, achado = "" } = {}
   return salvar(plano);
 }
 
+/** Troca a origem e o destino de todas as carretas de uma rota. O KM é do
+ *  lugar: se só mudou a escrita ("SAO BENTO-RN" → "São Bento do Norte, RN"),
+ *  fica o mesmo; com outro lugar, vale o que o plano já tem para a rota nova
+ *  (ela já existia) ou o site calcula de novo pela estrada. Devolve
+ *  { erros } ou { n, nova, juntou } (juntou: a rota nova já tinha carretas). */
+export function mudarRota(planoId, chave, dados) {
+  const plano = achar(planoId);
+  const carretas = plano ? plano.carretas.filter(c => rotaDe(c) === chave) : [];
+  const origem = texto(dados?.origem, 120), destino = texto(dados?.destino, 120);
+  const erros = {};
+  if (!origem) erros.origem = "Escreva a origem.";
+  if (!destino) erros.destino = "Escreva o destino.";
+  if (origem && destino && lugar(origem) === lugar(destino)) erros.destino = "O destino é o mesmo lugar da origem.";
+  if (!carretas.length) erros.origem = "Essa rota não está mais no plano.";
+  if (Object.keys(erros).length) return { erros };
+  const nova = chaveRota(origem, destino);
+  const juntou = nova !== chave && plano.carretas.some(c => rotaDe(c) === nova);
+  for (const c of carretas) { c.origem = origem; c.destino = destino; }
+  if (nova !== chave) delete plano.kms[chave];
+  arrumarOtimizacao(plano);
+  salvar(plano);
+  return { n: carretas.length, nova, juntou };
+}
+
+// ── filtrar as carretas ──────────────────────────────────────────────────────
+
+/** Os filtros da tela: [id, nome, passa(linha de `contas`)]. */
+export const FILTROS = [
+  ["todas", "Todas as carretas", () => true],
+  ["ficam", "Ficam no plano otimizado", l => !l.c.sai],
+  ["saem", "Saem do plano otimizado", l => l.c.sai],
+  ["recebem", "Recebem carga de outra", l => l.recebe.length > 0],
+  ["trocas", "Trocam de conjunto", l => l.trocou],
+  ["semValor", "Sem valor (falta KM ou tipo)", l => l.valor == null],
+  ["semFrota", "Sem frota", l => !l.c.frota],
+];
+
+/** A carreta casa com a busca? Número ("5" ou "05"), frota ("617" acha a
+ *  F-617), conjunto, tipo, carga, origem e destino — sem acento. */
+export function casaBusca(c, termo) {
+  if (!termo) return true;
+  const tipo = tipoDaCarreta(c);
+  const alvo = semAcento([numeroDaCarreta(c.numero), c.numero, c.frota, c.frota.replace(/^F-?/, ""), c.conjunto,
+    tipo ? `${tipo.codigo} ${tipo.descricao}` : "", c.carga, c.origem, c.destino].join(" "));
+  return semAcento(termo).split(/\s+/).filter(Boolean).every(p => alvo.includes(p.replace(/^f-(?=\d)/, "")));
+}
+
+/** As carretas que passam: a busca, a rota (a chave; vazio, todas) e o
+ *  filtro. `k` é o de `contas(plano)`. Devolve os ids. */
+export function filtrar(plano, k, { busca = "", rota = "", filtro = "todas" } = {}) {
+  const passa = (FILTROS.find(f => f[0] === filtro) || FILTROS[0])[2];
+  return new Set(plano.carretas.filter(c => (!rota || rotaDe(c) === rota) && passa(k.linhas.get(c.id)) && casaBusca(c, busca))
+    .map(c => c.id));
+}
+
 // ── a otimização ─────────────────────────────────────────────────────────────
 
 /** Para onde a carga da carreta que sai acaba indo (seguindo a corrente:

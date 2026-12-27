@@ -24,8 +24,13 @@ colorida no seu dia.
 | **Programação mensal** | O cadastro dos bens da frota (bem, placa, nome do bem, modelo e motorista) e o mês de cada um num quadro, dia a dia. Tocar no bem mostra o modelo, o motorista e as próximas programações do mês. Ver [Programação mensal](#programação-mensal). |
 | **Relação de frotas** | A planilha da relação de frotas (.xlsx) aberta no site: os números do alto (aluguel e particular, contrato não cadastrado, em posse de outra unidade, motoristas, inoperantes), uma tabela por aba com busca e filtros, e a **ficha do bem** com o conjunto — o motorista e as carretas. Ver [Relação de frotas](#relação-de-frotas). |
 
-Em todas: a **busca** (frota, o que fazer, onde, responsável — sem precisar de
-acento) e o filtro de **categoria**. O **+ Nova** fica no alto; a tecla **N**
+Nas três: a **busca** (frota, o que fazer, onde, responsável — sem precisar de
+acento) e os filtros de **categoria** e de **situação** (em aberto, atrasadas,
+concluídas, canceladas). Os outros painéis também têm busca e filtros: as
+Mobilizações (mês e situação), o Controle de KM vazio (frota, mês e tipo do
+conjunto), o Plano de mobilização (rota e situação da carreta), a Programação
+mensal e a Relação de frotas. Só *Dados e backup* não tem, porque não tem
+lista. O **+ Nova** fica no alto; a tecla **N**
 também abre.
 
 ## Uma programação
@@ -268,7 +273,9 @@ desfaz tudo. Ela vai no backup e no link para outro aparelho.
 - **Totais**: as colunas de número que se somam (não as de frota, data,
   código…) têm o total no rodapé, e no alto ficam o total da coluna de **KM**
   (a que tem "km" no nome, de preferência "vazio"), quantas linhas e quantas
-  frotas. A **busca** filtra as linhas, e os totais passam a ser os da busca.
+  frotas. A **busca** e os filtros de **frota**, **mês** (pela coluna Data) e
+  **tipo do conjunto** separam as linhas, e os totais passam a ser os delas
+  (ex.: o KM vazio e o valor em R$ da F-617 em novembro).
 - **Baixar Excel**: um .xlsx com as mesmas colunas, as datas como data, os
   números como número, o cabeçalho em negrito e preso no alto.
 - **Trocar planilha** troca a tabela inteira (pergunta antes). Sem planilha,
@@ -321,6 +328,17 @@ carretas e transformar isso em valor.
 - **As rotas**: as carretas ficam separadas por rota (origem → destino; o
   plano pode ter várias origens). O KM de cada rota sai **sozinho pela
   estrada**, como nas Mobilizações, e pode ser digitado à mão.
+- **Alterar origem/destino**, no alto de cada rota, troca a origem e o
+  destino de **todas as carretas dela** de uma vez (**⇄ Inverter** faz a
+  volta). Se só mudou a escrita (*SAO BENTO-RN* → *São Bento do Norte, RN*),
+  o KM continua; com outro lugar, o KM é calculado de novo pela estrada; se a
+  rota nova já está no plano, as carretas se juntam a ela, com o KM dela. A
+  otimização entre as carretas da rota continua. Para mudar uma carreta só,
+  **Editar** na linha dela.
+- **Busca e filtros**: no alto, a busca nas carretas (nº, frota, conjunto,
+  carga, lugar) e os filtros de **rota** e de **situação** (ficam ou saem do
+  plano otimizado, recebem carga, trocam de conjunto, sem valor, sem frota).
+  Os números do alto e a otimização continuam sendo os do plano todo.
 - **Otimização de carga**: em cada carreta, **Sai → junta na 05** tira a
   carreta do plano e põe a carga dela na 05 (só aparecem as da mesma rota,
   com o peso que já levam; a 05 passa a mostrar o peso somado). **Sai (carga

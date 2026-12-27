@@ -119,3 +119,34 @@ test("colunas: acrescentar, renomear, excluir; a tabela feita aqui ganha Operaç
   assert.deepEqual(K.tabela().linhas[0].c, ["01/12/2026", "10", ""]);
   assert.deepEqual(K.sugestoesDaColuna(K.tabela(), 0), ["01/12/2026"]);
 });
+
+test("filtrar o controle: frota, mês e tipo do conjunto, pelo que a tabela tem", () => {
+  D.apagarTudo();
+  const t = K.criar({ arquivo: "", aba: "KM", colunas: ["Data", "Frota", "Tipo de conjunto", "KM vazio", "R$/km vazio", "Valor KM vazio (R$)"],
+    linhas: [
+      ["03/11/2026", "617", "P4", "278,5", "", ""],
+      ["28/11/2026 14:30", "F-0617", "cs", "120", "", ""],
+      ["2026-12-02", "F620", "CS", "300", "", ""],
+      ["5/12/26", "", "", "10", "", ""],
+      ["sem data", "620", "P4", "", "", ""],
+    ] });
+  assert.deepEqual(["617", "F617", "F-0617", " f-617 ", "Bitrem 1"].map(K.frotaDaCelula), ["F-617", "F-617", "F-617", "F-617", "BITREM 1"]);
+  assert.deepEqual(["03/11/2026", "3/1/26", "2026-12-02", "31/13/2026", "12/2026", "", "03/11/20261"].map(K.mesDaCelula),
+    ["2026-11", "2026-01", "2026-12", "", "", "", ""]);
+  const f = K.filtrosDaTabela(t);
+  assert.deepEqual([f.frota.col, f.mes.col, f.tipo.col], [1, 0, 2]);
+  assert.deepEqual(f.frota.opcoes, ["F-617", "F-620"]);
+  assert.deepEqual(f.mes.opcoes, ["2026-12", "2026-11"], "do mais novo ao mais velho");
+  assert.deepEqual(f.tipo.opcoes, ["CS", "P4"]);
+  const linhas = escolha => t.linhas.filter(l => K.passaFiltros(l, f, escolha)).map(l => t.linhas.indexOf(l));
+  assert.deepEqual(linhas({}), [0, 1, 2, 3, 4]);
+  assert.deepEqual(linhas({ frota: "F-617" }), [0, 1]);
+  assert.deepEqual(linhas({ mes: "2026-12" }), [2, 3]);
+  assert.deepEqual(linhas({ tipo: "CS" }), [1, 2]);
+  assert.deepEqual(linhas({ frota: "F-620", tipo: "P4" }), [4]);
+  assert.deepEqual(linhas({ frota: "F-617", mes: "2026-12" }), []);
+  const sem = K.filtrosDaTabela(K.criar({ arquivo: "", aba: "x", colunas: ["Motorista", "KM"], linhas: [["Zé", "10"]] }));
+  assert.deepEqual([sem.frota.col, sem.mes.col, sem.tipo.col], [-1, -1, -1]);
+  assert.ok(K.passaFiltros(K.tabela().linhas[0], sem, { frota: "F-617" }), "sem a coluna, o filtro não conta");
+  D.apagarTudo();
+});

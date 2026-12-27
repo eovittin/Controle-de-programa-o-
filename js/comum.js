@@ -1,18 +1,28 @@
 // O que as telas dividem: a barra de filtros, a lista já filtrada e a linha
 // de um item com os botões rápidos.
 
-import { el, brCurto } from "./util.js";
+import { el, brCurto, hoje } from "./util.js";
 import * as D from "./dados.js";
 import { ui, redesenharCorpo } from "./estado.js";
 import { abrirFicha, abrirConcluir, abrirFormulario, iniciarItem } from "./caixas.js";
 import { seloDe } from "./ui.js";
 
-/** Os itens que passam pela busca e pela categoria. */
-export const filtrados = () => D.todos().filter(it =>
-  (!ui.categoria || it.categoria === ui.categoria) && D.casaBusca(it, ui.busca));
+/** O filtro de situação (o mesmo na Agenda, na Semana e na Lista). */
+export const SITUACOES = [["todas", "Todas as situações"], ["abertas", "Em aberto"], ["atrasadas", "Atrasadas"],
+  ["concluidas", "Concluídas"], ["canceladas", "Canceladas"]];
 
-/** O cartão de filtros no alto: o que é da tela (`antes`), a busca e a
- *  categoria, e o que é da tela no fim (`depois`). */
+export const passaSituacao = (s, filtro) => filtro === "abertas" ? D.ABERTAS.includes(s)
+  : filtro === "atrasadas" ? s === "atrasada"
+  : filtro === "concluidas" ? s === "concluida" || s === "concluida-atraso"
+  : filtro === "canceladas" ? s === "cancelada"
+  : true;
+
+/** Os itens que passam pela busca, pela categoria e pela situação. */
+export const filtrados = (ref = hoje()) => D.todos().filter(it =>
+  (!ui.categoria || it.categoria === ui.categoria) && D.casaBusca(it, ui.busca) && passaSituacao(D.situacao(it, ref), ui.filtro));
+
+/** O cartão de filtros no alto: o que é da tela (`antes`), a busca, a
+ *  categoria e a situação, e o que é da tela no fim (`depois`). */
 export function barraFiltros(antes = [], depois = []) {
   const busca = el("input", {
     type: "search", class: "busca", value: ui.busca, "aria-label": "Buscar",
@@ -22,7 +32,9 @@ export function barraFiltros(antes = [], depois = []) {
   const cat = el("select", { class: "filtro-cat", "aria-label": "Categoria", onchange: e => { ui.categoria = e.target.value; redesenharCorpo(); } },
     el("option", { value: "" }, "Todas as categorias"),
     D.CATEGORIAS.map(c => el("option", { value: c.id, selected: c.id === ui.categoria }, c.nome)));
-  return el("div", { class: "barra" }, antes, busca, cat, depois);
+  const sit = el("select", { class: "filtro-sit", "aria-label": "Situação", onchange: e => { ui.filtro = e.target.value; redesenharCorpo(); } },
+    SITUACOES.map(([v, n]) => el("option", { value: v, selected: v === ui.filtro }, n)));
+  return el("div", { class: "barra" }, antes, busca, cat, sit, depois);
 }
 
 /** Concluir (e Iniciar, quando ainda não começou), para usar sem abrir a

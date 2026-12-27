@@ -423,6 +423,18 @@ p.dica { font-size: 12.5px; color: var(--fraco); }
 .rota-tit { flex: 1 1 300px; min-width: 0; }
 .rota-tit h2 { font-size: 15.5px; font-weight: 750; overflow-wrap: anywhere; }
 .rota-tit .seta { color: var(--muito-fraco); font-weight: 500; }
+.rota-nome { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.rota-nome h2 { min-width: 0; }
+button.rota-editar { font-size: 12px; padding: 4px 9px; }
+.linha-rota { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 10px; }
+.linha-rota .inverter-rota { margin-top: 31px; }  /* no meio da altura dos campos (debaixo do rótulo) */
+.rota-info:empty { display: none; }
+.plano-filtro { font-size: 13px; color: var(--fraco); }
+.barra-planos .filtro-rota { max-width: 340px; }
+@media (max-width: 560px) {
+  .linha-rota { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .linha-rota .inverter-rota { justify-self: start; margin: 0; }
+}
 .rota-km { flex: 0 1 360px; min-width: 0; }
 .rota-km .km-linha input { width: 110px; height: 34px; text-align: right; font-variant-numeric: tabular-nums; }
 .rota-km .rota-estado { margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }

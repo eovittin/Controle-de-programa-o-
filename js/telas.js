@@ -72,7 +72,7 @@ export const agenda = {
   },
   corpo() {
     const ref = hoje();
-    const lista = filtrados();
+    const lista = filtrados(ref);
     const inicio = inicioDaSemana(ui.mes + "-01");
     const semanas = Math.ceil((difDias(inicio, ui.mes + "-01") + diasNoMes(ui.mes)) / 7);
     const fim = somaDias(inicio, semanas * 7 - 1);
@@ -183,7 +183,7 @@ export const semana = {
   corpo() {
     const ref = hoje();
     const seg = ui.semana;
-    const lista = filtrados().filter(it => D.noPeriodo(it, seg, somaDias(seg, 6)));
+    const lista = filtrados(ref).filter(it => D.noPeriodo(it, seg, somaDias(seg, 6)));
     const colunas = SEMANA.map((nome, i) => {
       const d = somaDias(seg, i);
       const doDia = lista.filter(it => D.noPeriodo(it, d, d)).sort(D.ordemDoDia);
@@ -216,8 +216,6 @@ function cartaoSemana(it, d, ref) {
 
 const PERIODOS = [["semana", "Esta semana"], ["7dias", "Próximos 7 dias"], ["mes", "Este mês"], ["proximo", "Próximo mês"],
   ["passado", "Mês passado"], ["tudo", "Tudo"]];
-const FILTROS = [["todas", "Todas as situações"], ["abertas", "Em aberto"], ["atrasadas", "Atrasadas"],
-  ["concluidas", "Concluídas"], ["canceladas", "Canceladas"]];
 
 function intervalo(periodo, ref) {
   const mes = ref.slice(0, 7);
@@ -232,16 +230,10 @@ function intervalo(periodo, ref) {
   }
 }
 
-const passaFiltro = (s, filtro) => filtro === "abertas" ? D.ABERTAS.includes(s)
-  : filtro === "atrasadas" ? s === "atrasada"
-  : filtro === "concluidas" ? s === "concluida" || s === "concluida-atraso"
-  : filtro === "canceladas" ? s === "cancelada"
-  : true;
-
 function listaDaTela(ref = hoje()) {
   const [de, ate] = intervalo(ui.periodo, ref);
-  return filtrados()
-    .filter(it => D.noPeriodo(it, de, ate) && passaFiltro(D.situacao(it, ref), ui.filtro))
+  return filtrados(ref)
+    .filter(it => D.noPeriodo(it, de, ate))
     .sort((a, b) => a.data.localeCompare(b.data) || D.ordemDoDia(a, b));
 }
 
@@ -253,7 +245,6 @@ export const lista = {
   barra() {
     return barraFiltros([
       seletor(PERIODOS, ui.periodo, "Período", v => { ui.periodo = v; redesenhar(); }),
-      seletor(FILTROS, ui.filtro, "Situação", v => { ui.filtro = v; redesenhar(); }),
     ], [
       el("button", { type: "button", onclick: () => {
         const l = listaDaTela();

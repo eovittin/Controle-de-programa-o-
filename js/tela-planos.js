@@ -1,8 +1,9 @@
 // A tela Plano de mobilização (em Gestão): o plano escolhido, com as carretas
-// separadas por rota (origem → destino, com o KM pela estrada), o valor de
-// cada carreta (R$/km do conjunto × KM) e a otimização de carga — tirar
-// carretas do plano juntando a carga em outra da mesma rota — com a
-// economia em R$.
+// separadas por rota (origem → destino, com o KM pela estrada; a origem e o
+// destino de uma rota mudam de uma vez), o valor de cada carreta (R$/km do
+// conjunto × KM) e a otimização de carga — tirar carretas do plano juntando
+// a carga em outra da mesma rota — com a economia em R$. No alto, a busca e
+// os filtros (rota e situação) das carretas.
 
 import { el, hoje, brData, plural, normalizaFrota } from "./util.js";
 import * as PL from "./planos.js";
@@ -27,17 +28,48 @@ function atual() {
     [...PL.todos()].sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm))[0] || null;
 }
 
+/** Os filtros da tela valendo para o plano (a rota que não existe mais não conta). */
+function filtrosDe(plano, rs = PL.rotas(plano)) {
+  const f = { busca: ui.buscaPlano.trim(), rota: rs.some(r => r.chave === ui.rotaPlano) ? ui.rotaPlano : "",
+    filtro: PL.FILTROS.some(([v]) => v === ui.filtroPlano) ? ui.filtroPlano : "todas" };
+  return { ...f, ativo: !!(f.busca || f.rota || f.filtro !== "todas") };
+}
+
+function limparFiltros() {
+  ui.buscaPlano = "";
+  ui.rotaPlano = "";
+  ui.filtroPlano = "todas";
+}
+
 export const planos = {
   titulo: "Plano de mobilização",
   nova: { rotulo: "Novo plano", acao: () => abrirPlano() },
   barra() {
     const todos = PL.todos();
-    if (todos.length < 2) return null;
     const p = atual();
-    return el("div", { class: "barra" },
-      el("select", { class: "escolha-plano", "aria-label": "Plano", onchange: e => { ui.plano = e.target.value; redesenharCorpo(); } },
-        [...todos].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true })).map(x =>
-          el("option", { value: x.id, selected: x.id === p.id }, `${x.nome} (${plural(x.carretas.length, "carreta", "carretas")})`))));
+    if (!p || (todos.length < 2 && !p.carretas.length)) return null;
+    const rs = PL.rotas(p);
+    const f = filtrosDe(p, rs);
+    return el("div", { class: "barra barra-planos" },
+      todos.length > 1 ? el("select", { class: "escolha-plano", "aria-label": "Plano", onchange: e => {
+        ui.plano = e.target.value;
+        limparFiltros();
+        redesenhar();
+      } },
+      [...todos].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true })).map(x =>
+        el("option", { value: x.id, selected: x.id === p.id }, `${x.nome} (${plural(x.carretas.length, "carreta", "carretas")})`))) : null,
+      p.carretas.length ? [
+        el("input", {
+          type: "search", class: "busca", value: ui.buscaPlano, "aria-label": "Buscar carreta",
+          placeholder: "Buscar nº, frota, conjunto, carga, lugar…",
+          oninput: e => { ui.buscaPlano = e.target.value; redesenharCorpo(); },
+        }),
+        rs.length > 1 ? el("select", { class: "filtro-rota", "aria-label": "Rota", onchange: e => { ui.rotaPlano = e.target.value; redesenharCorpo(); } },
+          el("option", { value: "" }, "Todas as rotas"),
+          rs.map(r => el("option", { value: r.chave, selected: r.chave === f.rota }, `${r.origem} → ${r.destino} (${r.carretas.length})`))) : null,
+        el("select", { "aria-label": "Situação da carreta", onchange: e => { ui.filtroPlano = e.target.value; redesenharCorpo(); } },
+          PL.FILTROS.map(([v, n]) => el("option", { value: v, selected: v === f.filtro }, n))),
+      ] : null);
   },
   corpo() {
     const plano = atual();
@@ -46,12 +78,22 @@ export const planos = {
     calcularRotas(plano);
     const k = PL.contas(plano);
     const rs = PL.rotas(plano);
+    const f = filtrosDe(plano, rs);
+    const ids = f.ativo ? PL.filtrar(plano, k, f) : null;
+    const naTela = ids ? rs.map(r => ({ ...r, carretas: r.carretas.filter(c => ids.has(c.id)) })).filter(r => r.carretas.length) : rs;
+    const limpar = () => { limparFiltros(); redesenhar(); };
     return el("div", { class: "planos" },
       cabecalho(plano),
       rs.length ? numeros(k) : null,
-      rs.length ? rs.map(r => cartaoRota(plano, r, k)) : el("section", { class: "cartao boas-vindas" },
+      ids ? el("p", { class: "plano-filtro", role: "status" },
+        `Mostrando ${ids.size} de ${plural(plano.carretas.length, "carreta", "carretas")}. `,
+        el("button", { type: "button", class: "link-acao", onclick: limpar }, "Limpar filtros")) : null,
+      !rs.length ? el("section", { class: "cartao boas-vindas" },
         el("p", {}, "Nenhuma carreta ainda. Adicione as carretas do plano: o conjunto transportador, a carga, a origem e o destino."),
-        el("button", { type: "button", class: "primario", onclick: () => abrirCarreta(plano) }, "+ Adicionar carreta")),
+        el("button", { type: "button", class: "primario", onclick: () => abrirCarreta(plano) }, "+ Adicionar carreta"))
+        : naTela.length ? naTela.map(r => cartaoRota(plano, r, k, !!ids))
+        : el("section", { class: "cartao" }, el("p", { class: "vazio" }, "Nenhuma carreta com esses filtros. ",
+          el("button", { type: "button", class: "link-acao", onclick: limpar }, "Limpar filtros"))),
       rs.length ? otimizacao(plano, k) : null);
   },
 };
@@ -165,6 +207,7 @@ function conferirLido(r, nomeArquivo) {
       PL.novaCarreta(novo.id, { numero: c.numero, conjunto: c.conjunto, tipo: "", origem: c.origem, destino: c.destino, carga: c.carga, peso: c.peso });
     }
     ui.plano = novo.id;
+    limparFiltros();
     pronto(`Plano criado com ${plural(r.carretas.length, "carreta", "carretas")} do PDF. O KM de cada rota é calculado pela estrada agora.`);
   }
   abrir("Conferir o plano lido do PDF", form, [
@@ -248,7 +291,7 @@ function valoresDoKm(k) {
 
 // ── cada rota ────────────────────────────────────────────────────────────────
 
-function cartaoRota(plano, r, k) {
+function cartaoRota(plano, r, k, filtrando = false) {
   const s = k.porRota.get(r.chave);
   const chave = `${plano.id}\n${r.chave}`;
   const t = tentativas.get(chave);
@@ -272,7 +315,8 @@ function cartaoRota(plano, r, k) {
     ? (r.km.auto ? [`pela estrada${r.km.achado ? ` (${r.km.achado})` : ""}`] : ["digitado à mão · ", deNovo])
     : t?.erro ? [t.erro, " ", deNovo]
     : ["Calculando a distância pela estrada…"];
-  const resumo = [plural(s.n, "carreta", "carretas"), s.saem ? `${s.ficam} no otimizado` : "",
+  const resumo = [filtrando && r.carretas.length < s.n ? `mostrando ${r.carretas.length} de ${s.n} carretas` : plural(s.n, "carreta", "carretas"),
+    s.saem ? `${s.ficam} no otimizado` : "",
     s.peso ? `${PL.peso(s.peso)} t` : "", s.valor ? reais(s.valor) : "",
     s.economia ? `economia ${reais(s.economia)}` : ""].filter(Boolean).join(" · ");
   const ultima = r.carretas.at(-1);
@@ -280,7 +324,10 @@ function cartaoRota(plano, r, k) {
   return el("section", { class: "cartao rota-plano", dataset: { rota: r.chave } },
     el("header", { class: "rota-cab" },
       el("div", { class: "rota-tit" },
-        el("h2", { "aria-label": `${r.origem} até ${r.destino}` }, r.origem, el("span", { class: "seta" }, " → "), r.destino),
+        el("div", { class: "rota-nome" },
+          el("h2", { "aria-label": `${r.origem} até ${r.destino}` }, r.origem, el("span", { class: "seta" }, " → "), r.destino),
+          el("button", { type: "button", class: "mini rota-editar", title: "Trocar a origem e o destino de todas as carretas desta rota",
+            onclick: () => abrirRota(plano, r.chave) }, "Alterar origem/destino")),
         el("p", { class: "mob-sub" }, resumo)),
       el("div", { class: "rota-km" },
         el("div", { class: "km-linha" }, kmCampo, el("span", { class: "km-un" }, "km"),
@@ -380,6 +427,60 @@ function otimizacao(plano, k) {
 
 // ── as caixas ────────────────────────────────────────────────────────────────
 
+/** A origem e o destino de uma rota: mudam em todas as carretas dela. */
+function abrirRota(plano, chave) {
+  const r = PL.rotas(plano).find(x => x.chave === chave);
+  if (!r) return;
+  const origem = entrada("rt-origem", r.origem, { list: "rt-lugares", maxlength: 120, autofocus: true, placeholder: "Ex.: Fortaleza, CE" });
+  const destino = entrada("rt-destino", r.destino, { list: "rt-lugares", maxlength: 120, placeholder: "Ex.: São Bento do Norte, RN" });
+  const info = el("p", { class: "dica rota-info", role: "status" });
+  function ver() {
+    const o = origem.value.trim(), d = destino.value.trim();
+    if (!o || !d) { info.textContent = ""; return; }
+    const nova = PL.chaveRota(o, d);
+    const outra = nova !== chave ? PL.rotas(plano).find(x => x.chave === nova) : null;
+    const km = nova === chave ? r.km : plano.kms[nova];
+    info.textContent = [
+      outra ? `Essa rota já está no plano: ${r.carretas.length === 1 ? "a carreta se junta" : "as carretas se juntam"} ` +
+        (outra.carretas.length === 1 ? "à carreta que já está nela." : `às ${outra.carretas.length} carretas dela.`) : "",
+      nova === chave ? (km ? `É o mesmo lugar: o KM continua ${kmTexto(km.km)} km.` : "É o mesmo lugar.")
+        : km ? `KM da rota: ${kmTexto(km.km)} km (o que o plano já tem).`
+        : "Ao salvar, o KM é calculado de novo pela estrada (ou digite depois, no campo de KM).",
+    ].filter(Boolean).join(" ");
+  }
+  origem.addEventListener("input", ver);
+  destino.addEventListener("input", ver);
+  ver();
+  const inverter = el("button", { type: "button", class: "mini inverter-rota", title: "Trocar a origem pelo destino (a volta)",
+    "aria-label": "Inverter origem e destino", onclick: () => {
+      [origem.value, destino.value] = [destino.value, origem.value];
+      ver();
+    } }, "⇄ Inverter");
+  const nums = r.carretas.map(c => n2(c.numero)).join(", ");
+  const form = el("form", { class: "form", novalidate: true, onsubmit: e => { e.preventDefault(); salvar(); } },
+    lista("rt-lugares", PL.lugares()),
+    el("p", {}, r.carretas.length === 1 ? `Muda a origem e o destino da carreta ${nums}.`
+      : `Muda a origem e o destino das ${r.carretas.length} carretas desta rota (${nums}).`),
+    el("div", { class: "linha-rota" }, campo("Origem", origem, { nome: "origem" }), inverter, campo("Destino", destino, { nome: "destino" })),
+    info,
+    el("p", { class: "dica" }, "Para mudar uma carreta só, use Editar na linha dela."),
+    el("button", { type: "submit", hidden: true }));
+  function salvar() {
+    const res = PL.mudarRota(plano.id, chave, { origem: origem.value, destino: destino.value });
+    if (res.erros) { mostrarErros(form, res.erros); return; }
+    if (ui.rotaPlano === chave) ui.rotaPlano = res.nova;
+    tentativas.delete(`${plano.id}\n${res.nova}`);
+    const temKm = !!PL.achar(plano.id)?.kms[res.nova];
+    pronto(`Rota alterada: ${origem.value.trim()} → ${destino.value.trim()}` + (res.juntou ? ", junto com a que já estava no plano" : "") +
+      (temKm ? "." : ". O KM é calculado pela estrada agora."));
+  }
+  abrir("Origem e destino da rota", form, [
+    el("span", { class: "vao" }),
+    el("button", { type: "button", onclick: fechar }, "Cancelar"),
+    el("button", { type: "button", class: "primario", onclick: salvar }, "Salvar"),
+  ]);
+}
+
 function abrirPlano(plano = null) {
   const b = plano || {};
   const nome = entrada("pl-nome", b.nome, { placeholder: "Ex.: MK-MAT-ALP-ACC-334-006-12-26", autofocus: true, maxlength: 120 });
@@ -403,6 +504,7 @@ function abrirPlano(plano = null) {
     if (plano) { PL.editarPlano(plano.id, dados); pronto("Plano salvo."); return; }
     const novo = PL.criarPlano(dados);
     ui.plano = novo.id;
+    limparFiltros();
     redesenhar();
     abrirCarreta(novo);
     avisar("Plano criado. Agora as carretas.");
@@ -428,6 +530,7 @@ function excluirPlano(plano) {
 function duplicar(plano) {
   const copia = PL.duplicarPlano(plano.id);
   ui.plano = copia.id;
+  limparFiltros();
   redesenhar();
   avisar("Cópia criada: teste outra otimização nela sem perder a do plano original.", { tempo: 8000 });
 }
@@ -535,7 +638,8 @@ function abrirCarreta(plano, c = null, padrao = {}) {
     const d = dados();
     if (!mostrarErros(form, PL.conferirCarreta(plano, d, c?.id || null).erros)) return;
     const n = n2(PL.lerNumero(d.numero));
-    if (c) PL.editarCarreta(plano.id, c.id, d); else PL.novaCarreta(plano.id, d);
+    // a carreta nova aparece mesmo com a busca ou um filtro na tela
+    if (c) PL.editarCarreta(plano.id, c.id, d); else { PL.novaCarreta(plano.id, d); limparFiltros(); }
     if (outra) {
       redesenhar();
       abrirCarreta(plano, null, { conjunto: d.conjunto, origem: d.origem, destino: d.destino });

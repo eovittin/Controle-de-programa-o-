@@ -196,6 +196,51 @@ export function casaBusca(l, termo) {
   return semAcento(termo).split(/\s+/).filter(Boolean).every(p => alvo.includes(p));
 }
 
+// ── filtrar ──────────────────────────────────────────────────────────────────
+
+/** "617", "F617", "F-0617" → "F-617" (a frota do jeito do site); o resto em
+ *  maiúsculas. */
+export function frotaDaCelula(v) {
+  const t = String(v ?? "").trim().toUpperCase();
+  const m = t.replace(/[\s.-]/g, "").match(/^F?0*(\d+)$/);
+  return m ? "F-" + m[1] : t;
+}
+
+/** O mês da data da célula: "03/11/2026", "3/11/26", "03/11/2026 14:30" e
+ *  "2026-11-03" → "2026-11"; o que não é data → "". */
+export function mesDaCelula(v) {
+  const t = String(v ?? "").trim();
+  let m = t.match(/^(\d{4})-(\d{2})-\d{2}/);
+  if (m) return Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${m[1]}-${m[2]}` : "";
+  m = t.match(/^\d{1,2}\/(\d{1,2})\/(\d{4}|\d{2})(?!\d)/);
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > 12) return "";
+  return `${m[2].length === 2 ? "20" + m[2] : m[2]}-${m[1].padStart(2, "0")}`;
+}
+
+const tipoDaCelula = v => String(v ?? "").trim().toUpperCase();
+const porNumero = (a, b) => a.localeCompare(b, "pt-BR", { numeric: true });
+
+/** Os filtros que a tabela tem: a frota, o mês (da coluna Data) e o tipo do
+ *  conjunto — cada um com a coluna (-1 sem ela) e as opções (os valores que
+ *  aparecem; os meses do mais novo ao mais velho). */
+export function filtrosDaTabela(t) {
+  const col = re => t.colunas.findIndex(c => re.test(semAcento(c).trim()));
+  const iFrota = col(/^frota\b/), iData = col(/^(data|dia)\b/), iTipo = colunasDoValor(t).tipo;
+  const valores = (i, f) => i < 0 ? [] : [...new Set(t.linhas.map(l => f(l.c[i])).filter(Boolean))];
+  return {
+    frota: { col: iFrota, opcoes: valores(iFrota, frotaDaCelula).sort(porNumero) },
+    mes: { col: iData, opcoes: valores(iData, mesDaCelula).sort().reverse() },
+    tipo: { col: iTipo, opcoes: valores(iTipo, tipoDaCelula).sort(porNumero) },
+  };
+}
+
+/** A linha passa pelo que foi escolhido ({ frota, mes, tipo }; vazio = todos)?
+ *  `f` é o de `filtrosDaTabela`. */
+export function passaFiltros(l, f, escolha = {}) {
+  const casa = (filtro, valor, ler) => !valor || filtro.col < 0 || ler(l.c[filtro.col]) === valor;
+  return casa(f.frota, escolha.frota, frotaDaCelula) && casa(f.mes, escolha.mes, mesDaCelula) && casa(f.tipo, escolha.tipo, tipoDaCelula);
+}
+
 /** O número de uma célula ("1.234,5", "278.5", "278 km"), ou null. */
 export const numeroDaCelula = v => numeroDe(String(v ?? "").replace(/\s*km$/i, ""));
 
