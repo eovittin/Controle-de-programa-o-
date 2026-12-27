@@ -1,14 +1,16 @@
 // A tela Controle de horas extras (em Gestão): três abas — Lançamentos (cada
 // dia de cada motorista, com as horas que o site conta), Resumo por motorista
 // e Exportar Excel (o período, o motorista e o que vai na planilha). A
-// jornada da semana e os feriados da cidade ficam em "Jornada e feriados".
+// jornada da semana e os feriados da cidade ficam em "Jornada e feriados", e
+// "Anexar Excel" traz os dias de uma planilha (o ponto, ou a que o site
+// exportou), conferidos antes de lançar.
 
 import { el, hoje, plural, brData, somaMes, nomeMes, diaDaSemana, diasNoMes, SEMANA, porExtenso } from "./util.js";
 import * as H from "./horas.js";
 import { ui, redesenhar, redesenharCorpo } from "./estado.js";
 import { abrir, fechar, campo, entrada, lista as listaDeEscolha, mostrarErros } from "./caixas.js";
 import { icone, avisar, baixar, segmentos } from "./ui.js";
-import { gerarXlsx } from "./excel.js";
+import { gerarXlsx, lerArquivo, ErroPlanilha } from "./excel.js";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const ABAS = [["lancar", "Lançamentos"], ["resumo", "Resumo por motorista"], ["exportar", "Exportar Excel"]];
@@ -40,6 +42,7 @@ export const horasExtras = {
           el("option", { value: "" }, "Todos os motoristas"),
           nomes.map(n => el("option", { value: n, selected: n === ui.horasMotorista }, n)))],
       el("span", { class: "vao" }),
+      el("button", { type: "button", onclick: escolherExcel, title: "Trazer os dias de uma planilha do Excel (.xlsx ou .csv)" }, icone("anexar"), "Anexar Excel"),
       el("button", { type: "button", onclick: abrirConfig }, "Jornada e feriados"));
   },
   corpo() {
@@ -69,7 +72,10 @@ function vazio() {
     el("h2", {}, ui.horasMotorista ? `Nada lançado para ${ui.horasMotorista} em ${nomeMes(ui.horasMes).toLowerCase()}` : `Nada lançado em ${nomeMes(ui.horasMes).toLowerCase()}`),
     el("p", {}, "Lance a entrada, a saída e o intervalo de cada dia: o site conta as horas trabalhadas, a jornada do dia e as extras — a 50%, ou a 100% no domingo e no feriado."),
     el("p", { class: "dica" }, "Os motoristas do homem × frota (na Relação de frotas) aparecem como sugestão. Tudo fica neste navegador e vai no backup."),
-    el("div", { class: "botoes" }, el("button", { type: "button", class: "primario", onclick: () => abrirLancamento() }, icone("mais"), "Lançar horas")));
+    el("p", { class: "dica" }, "Já tem as horas numa planilha? ", el("b", {}, "Anexar Excel"), " traz os dias dela: a data, o motorista, a frota, a entrada, a saída e o intervalo (ou o ponto com entrada e saída duas vezes)."),
+    el("div", { class: "botoes" },
+      el("button", { type: "button", class: "primario", onclick: () => abrirLancamento() }, icone("mais"), "Lançar horas"),
+      el("button", { type: "button", onclick: escolherExcel }, icone("anexar"), "Anexar Excel")));
 }
 
 function lancamentos(lista) {
@@ -247,6 +253,128 @@ function abrirConfig() {
       avisar(ok ? "Jornada e feriados salvos: as horas foram recontadas." : NAO_GUARDOU);
     } }, "Salvar"),
   ]);
+}
+
+// ── anexar Excel ─────────────────────────────────────────────────────────────
+
+// o campo de arquivo, um só para a tela
+const arquivo = el("input", { type: "file", accept: ".xlsx,.xlsm,.csv", hidden: true, "aria-hidden": "true" });
+document.body.append(arquivo);
+const escolherExcel = () => arquivo.click();
+arquivo.addEventListener("change", async () => {
+  const f = arquivo.files[0];
+  arquivo.value = "";
+  if (!f) return;
+  const lendo = avisar("Lendo a planilha…", { tempo: 30000 });
+  try {
+    const tabelas = H.tabelasDoArquivo(await lerArquivo(new Uint8Array(await f.arrayBuffer()), f.name));
+    if (!tabelas.length) {
+      return avisar("Não achei as horas nessa planilha: ela precisa de uma linha de títulos com a Data, a Entrada e a Saída " +
+        "(o motorista pode estar numa coluna ou no título, acima da tabela).", { tempo: 12000 });
+    }
+    conferirExcel(tabelas, f.name);
+  } catch (e) {
+    avisar(e instanceof ErroPlanilha ? e.message : "Não deu para ler esse arquivo. É uma planilha .xlsx ou .csv?", { tempo: 10000 });
+  } finally {
+    lendo.remove();
+  }
+});
+
+/** "A", "B", … "AA": a letra da coluna, como no Excel. */
+const letra = j => j < 26 ? String.fromCharCode(65 + j) : letra(Math.floor(j / 26) - 1) + String.fromCharCode(65 + (j % 26));
+
+/** A conferência: a aba, qual coluna é qual campo, o motorista e a frota de
+ *  quem não tem, e a prévia — o que entra, o que já estava lançado e as
+ *  linhas com problema (com o número da linha no Excel). */
+function conferirExcel(tabelas, nomeArquivo) {
+  let t = tabelas[0], mapa = { ...t.mapa };
+  const motorista = entrada("hx-motorista", t.motorista, { list: "hx-nomes", maxlength: 80, placeholder: "Para as linhas sem motorista" });
+  const frota = entrada("hx-frota", "", { maxlength: 20, placeholder: "Para as linhas sem frota" });
+  const colunas = el("div", { class: "linha-2 hx-colunas" });
+  const resumo = el("div", { class: "hx-resumo", "aria-live": "polite" });
+  const botao = el("button", { type: "button", class: "primario" }, "Lançar");
+  let prontas = [];
+
+  const montarColunas = () => colunas.replaceChildren(...H.CAMPOS.map(c => {
+    const precisa = ["data", "entrada", "saida"].includes(c.id);
+    const sel = el("select", { id: `f-hxc-${c.id}`, onchange: e => { mapa[c.id] = Number(e.target.value); atualizar(); } },
+      el("option", { value: "-1" }, precisa ? "— escolha —" : "— não tem —"),
+      t.cabecalho.map((titulo, j) => titulo ? el("option", { value: String(j), selected: mapa[c.id] === j }, `${letra(j)} · ${titulo}`) : null));
+    return campo(c.rotulo + (precisa ? " *" : ""), sel, { nome: c.id });
+  }));
+
+  const atualizar = () => {
+    const { linhas, semHorario } = H.linhasDoExcel(t, mapa, { motorista: motorista.value.trim(), frota: frota.value.trim() });
+    const comErro = linhas.filter(x => Object.keys(x.erros).length);
+    const repetidas = linhas.filter(x => x.repetido);
+    prontas = linhas.filter(x => !x.repetido && !Object.keys(x.erros).length);
+    const falta = ["data", "entrada", "saida"].filter(c => mapa[c] < 0);
+    botao.disabled = !prontas.length || falta.length > 0;
+    botao.textContent = prontas.length ? `Lançar ${plural(prontas.length, "dia", "dias")}` : "Lançar";
+    const t2 = H.totais(prontas.map(x => x.limpo));
+    const primeiroErro = x => Object.values(x.erros)[0];
+    resumo.replaceChildren(...[
+      falta.length ? el("p", { class: "erro-txt" }, `Escolha a coluna de: ${falta.map(c => H.CAMPOS.find(x => x.id === c).rotulo.toLowerCase()).join(", ")}.`) : null,
+      el("p", { class: "hx-conta" },
+        el("b", { class: "hx-ok" }, plural(prontas.length, "dia pronto", "dias prontos")), " para lançar",
+        prontas.length ? [" — ", el("b", {}, `${H.hhmm(t2.extras)} extras`), ` (50%: ${H.hhmm(t2.extras50)} · 100%: ${H.hhmm(t2.extras100)}) de ${plural(t2.motoristas, "motorista", "motoristas")}`] : "",
+        repetidas.length ? el("span", {}, ` · ${plural(repetidas.length, "já lançado", "já lançados")} (fica${repetidas.length === 1 ? "" : "m"} de fora)`) : null,
+        semHorario ? el("span", {}, ` · ${plural(semHorario, "dia sem horário", "dias sem horário")} (folga, falta) de fora`) : null),
+      comErro.length ? el("div", { class: "hx-erros" },
+        el("p", {}, el("b", {}, plural(comErro.length, "linha com problema", "linhas com problema")), " (não entram; corrija na planilha e anexe de novo, ou lance à mão):"),
+        el("ul", {}, comErro.slice(0, 6).map(x => el("li", {}, `Linha ${x.n}: ${primeiroErro(x)}`)),
+          comErro.length > 6 ? el("li", {}, `e mais ${comErro.length - 6}…`) : null)) : null,
+      prontas.length ? el("div", { class: "rolagem hx-previa" }, el("table", { class: "horas-tabela" },
+        el("thead", {}, el("tr", {}, ["Linha", "Dia", "Motorista", "Frota", "Entrada", "Saída", "Intervalo", "Extras"].map(x => el("th", { scope: "col" }, x)))),
+        el("tbody", {}, prontas.slice(0, 8).map(({ n, limpo }) => {
+          const c = H.calcular(limpo);
+          return el("tr", {}, el("td", {}, String(n)), el("td", {}, `${brData(limpo.data).slice(0, 5)} ${SEMANA[diaDaSemana(limpo.data)]}`),
+            el("td", { class: "h-mot" }, limpo.motorista), el("td", {}, limpo.frota), el("td", {}, limpo.entrada), el("td", {}, limpo.saida),
+            el("td", {}, limpo.intervalo || "—"), el("td", { class: "h-extra" + (c.extras ? "" : " zero") }, c.extras ? `${H.hhmm(c.extras)} (${c.percentual}%)` : "—"));
+        })),
+        prontas.length > 8 ? el("tfoot", {}, el("tr", {}, el("td", { colspan: "8" }, `e mais ${plural(prontas.length - 8, "dia", "dias")}`))) : null)) : null,
+    ].filter(Boolean));
+  };
+
+  const trocarAba = i => {
+    t = tabelas[i];
+    mapa = { ...t.mapa };
+    motorista.value = t.motorista;
+    montarColunas();
+    atualizar();
+  };
+  motorista.addEventListener("input", atualizar);
+  frota.addEventListener("input", atualizar);
+  botao.addEventListener("click", () => {
+    if (!prontas.length) return;
+    const ids = H.importar(prontas.map(x => x.limpo));
+    fechar();
+    const meses = prontas.map(x => x.limpo.data.slice(0, 7)).sort();
+    ui.horasMes = meses.at(-1);
+    ui.horasAba = "lancar";
+    ui.horasMotorista = "";
+    redesenhar();
+    avisar(`${plural(ids.length, "dia lançado", "dias lançados")} do Excel` + (meses[0] !== meses.at(-1) ? ` (de ${nomeMes(meses[0]).toLowerCase()} a ${nomeMes(meses.at(-1)).toLowerCase()})` : "") + ".",
+      { acao: () => { H.tirarImportados(ids); redesenhar(); }, tempo: 12000 });
+  });
+
+  montarColunas();
+  abrir("Anexar Excel de horas", el("div", { class: "form form-horas-excel" },
+    el("p", { class: "dica quebra" }, nomeArquivo),
+    tabelas.length > 1 ? campo("Aba da planilha", el("select", { id: "f-hx-aba", onchange: e => trocarAba(Number(e.target.value)) },
+      tabelas.map((x, i) => el("option", { value: String(i) }, `${x.nome} (${plural(x.linhas.length, "linha", "linhas")})`))), { nome: "aba" }) : null,
+    el("fieldset", { class: "grupo-form" }, el("legend", {}, "Qual coluna é qual"),
+      el("p", { class: "dica" }, "O site reconheceu pelos títulos; mude se alguma estiver errada. No ponto com entrada e saída duas vezes, o intervalo é o tempo entre a saída 1 e a entrada 2."),
+      colunas),
+    el("fieldset", { class: "grupo-form" }, el("legend", {}, "Linhas sem motorista ou sem frota"),
+      el("div", { class: "linha-2" }, campo("Motorista", motorista, { nome: "motorista", dica: "Uma aba por motorista? Escreva o nome aqui." }),
+        campo("Frota", frota, { nome: "frota", dica: "Vazio: a do homem × frota." })),
+      listaDeEscolha("hx-nomes", H.motoristas())),
+    resumo), [
+    el("button", { type: "button", onclick: fechar }, "Cancelar"),
+    botao,
+  ]);
+  atualizar();
 }
 
 // ── exportar ─────────────────────────────────────────────────────────────────

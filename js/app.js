@@ -18,7 +18,7 @@ import { receber } from "./transferir.js";
 import { avisar } from "./ui.js";
 
 /** A versão do site: a mesma `VERSAO` de sw.js (aparece no pé do menu). */
-const VERSAO = "v28";
+const VERSAO = "v29";
 
 const TELAS = { agenda: T.agenda, semana: T.semana, lista: T.lista, mobilizacoes, kmvazio, dados: T.dados, planos, mensal, frotas, horas: horasExtras };
 const CHAVE_TEMA = "programacao-operacao:tema";

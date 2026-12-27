@@ -279,6 +279,192 @@ export function abaResumo(lista) {
   return { aba: "Resumo por motorista", colunas, linhas };
 }
 
+// ── anexar do Excel ──────────────────────────────────────────────────────────
+//
+// A planilha de horas (o ponto, o controle de cada um, ou a que o site mesmo
+// exportou): as colunas são reconhecidas pelo título — Data, Motorista,
+// Frota, Entrada, Saída, Intervalo, Observação; ou o ponto com Entrada 1,
+// Saída 1, Entrada 2, Saída 2 (o intervalo é o tempo entre a saída 1 e a
+// entrada 2). Sem a coluna do motorista (uma aba por motorista), o nome vem
+// do título acima da tabela ("Motorista: FULANO") ou do nome da aba.
+
+const semAcentoMin = v => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Os campos que o site lê da planilha, com os títulos que reconhece. */
+export const CAMPOS = [
+  { id: "data", rotulo: "Data", acha: /^(data|dia|date|data do (servico|dia|trabalho)|dt)$/ },
+  { id: "motorista", rotulo: "Motorista", acha: /^(motorista|nome|colaborador|funcionario|condutor|operador|nome do (motorista|colaborador|funcionario))$/ },
+  { id: "frota", rotulo: "Frota", acha: /^(frota|bem|cavalo|veiculo|placa|n frota|no frota)$/ },
+  { id: "entrada", rotulo: "Entrada", acha: /^(entrada|entrada 1|1 entrada|ent 1|ent|inicio|hora (de )?entrada|hora inicial|inicio da jornada)$/ },
+  { id: "saidaAlmoco", rotulo: "Saída 1 (início do intervalo)", acha: /^(saida 1|1 saida|sai 1|saida almoco|saida intervalo|inicio (do )?intervalo)$/ },
+  { id: "voltaAlmoco", rotulo: "Entrada 2 (fim do intervalo)", acha: /^(entrada 2|2 entrada|ent 2|volta almoco|retorno|retorno (do )?(almoco|intervalo)|fim (do )?intervalo)$/ },
+  { id: "saida", rotulo: "Saída", acha: /^(saida|saida 2|2 saida|sai 2|fim|termino|hora (de )?saida|hora final|fim da jornada)$/ },
+  { id: "intervalo", rotulo: "Intervalo", acha: /^(intervalo|almoco|refeicao|pausa|descanso|intervalo (de )?(almoco|refeicao))$/ },
+  { id: "obs", rotulo: "Observação", acha: /^(obs|observacao|observacoes|historico|ocorrencia)$/ },
+];
+
+/** A célula de data → "aaaa-mm-dd" (dd/mm/aaaa, d/m/aa, ISO, com hora, ou o número de série do Excel). */
+export function dataDaCelula(v) {
+  const s = String(v ?? "").trim();
+  let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})(?:\s.*)?$/.exec(s);
+  if (m) {
+    const ano = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    const iso = `${ano}-${String(m[2]).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}`;
+    return ehData(iso) && Number(iso.slice(8)) === Number(m[1]) && new Date(iso + "T00:00:00Z").getUTCMonth() + 1 === Number(m[2]) ? iso : "";
+  }
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return ehData(m[0]) ? m[0] : "";
+  if (/^\d{5}([.,]\d+)?$/.test(s)) {
+    const n = Number(s.replace(",", "."));
+    if (n > 20000 && n < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 864e5).toISOString().slice(0, 10);
+  }
+  return "";
+}
+
+/** A célula de hora → minutos, ou null: "07:00", "7:00:00", "7h30", "7",
+ *  "21/12/2026 07:00" e a fração do dia do Excel ("0,291667" = 07:00).
+ *  `duracao`: o intervalo também vem em minutos ("60") ou horas ("1,5"). */
+export function horaDaCelula(v, { duracao = false } = {}) {
+  const s = String(v ?? "").trim().toLowerCase();
+  if (!s) return null;
+  const comData = /^\d{1,2}\/\d{1,2}\/\d{2,4}\s+(\d{1,2}:\d{2})/.exec(s);
+  if (comData) return minutos(comData[1]);
+  const seg = /^(\d{1,2}):(\d{2}):\d{2}$/.exec(s);
+  if (seg) return minutos(`${seg[1]}:${seg[2]}`);
+  if (/^0[.,]\d+$/.test(s)) {
+    const min = Math.round(Number(s.replace(",", ".")) * 1440);
+    return min >= 0 && min < 1440 ? min : null;
+  }
+  if (duracao) {
+    if (/^\d+$/.test(s) && Number(s) > 12) return Number(s) <= 600 ? Number(s) : null;
+    if (/^\d+[.,]\d+$/.test(s)) return Math.round(Number(s.replace(",", ".")) * 60);
+  }
+  return minutos(s);
+}
+
+/** Qual coluna é qual campo: { data: 0, motorista: 2, ... } (-1, não tem). */
+export function mapear(cabecalho) {
+  const ids = cabecalho.map(semAcentoMin), usados = new Set(), mapa = {};
+  for (const c of CAMPOS) {
+    const j = ids.findIndex((id, k) => !usados.has(k) && id && c.acha.test(id));
+    mapa[c.id] = j;
+    if (j >= 0) usados.add(j);
+  }
+  // o ponto com "Entrada | Saída | Entrada | Saída" (sem número): a primeira
+  // saída e a segunda entrada são o intervalo; a saída é a última
+  const entradas = ids.map((id, k) => id === "entrada" ? k : -1).filter(k => k >= 0);
+  const saidas = ids.map((id, k) => id === "saida" ? k : -1).filter(k => k >= 0);
+  if (entradas.length >= 2 && saidas.length >= 2 && mapa.saidaAlmoco < 0 && mapa.voltaAlmoco < 0) {
+    Object.assign(mapa, { entrada: entradas[0], saidaAlmoco: saidas[0], voltaAlmoco: entradas[1], saida: saidas.at(-1) });
+  }
+  return mapa;
+}
+
+/** O nome do motorista escrito acima da tabela ("Motorista: FULANO", ou o
+ *  rótulo numa célula e o nome na do lado). */
+function nomeNoTitulo(linhas) {
+  const ROTULO = /^(motorista|nome|colaborador|funcionario|empregado)\b/;
+  for (const l of linhas) {
+    const cel = (l || []).map(x => String(x ?? "").trim());
+    for (let j = 0; j < cel.length; j++) {
+      if (!ROTULO.test(semAcentoMin(cel[j]))) continue;
+      const depois = cel[j].includes(":") ? cel[j].slice(cel[j].indexOf(":") + 1).trim() : "";
+      if (depois) return texto(depois, 80);
+      const lado = cel.slice(j + 1).find(Boolean);
+      if (lado) return texto(lado, 80);
+    }
+  }
+  return "";
+}
+
+const NOME_GENERICO = /^(planilha|sheet|plan|folha|aba|pagina)\s*\d*$/i;
+
+/** A tabela de horas de uma aba: { nome, cabecalho, mapa, linhas (com o
+ *  número da linha no Excel), motorista (o do título) } — ou null, se a aba
+ *  não tem data, entrada e saída. */
+export function acharTabela({ nome, linhas }) {
+  const topo = (linhas || []).slice(0, 20);
+  for (let i = 0; i < topo.length; i++) {
+    const cab = (topo[i] || []).map(c => texto(c, 80));
+    const mapa = mapear(cab);
+    if (mapa.data < 0 || mapa.entrada < 0 || mapa.saida < 0) continue;
+    const corpo = linhas.slice(i + 1).map((l, k) => ({ n: i + k + 2, celulas: l || [] }));
+    const motorista = mapa.motorista >= 0 ? "" : nomeNoTitulo(linhas.slice(0, i)) || (NOME_GENERICO.test(String(nome).trim()) ? "" : texto(nome, 80));
+    return { nome: texto(nome, 60), cabecalho: cab, mapa, linhas: corpo, motorista };
+  }
+  return null;
+}
+
+/** As abas do arquivo (excel.lerArquivo) que têm tabela de horas. */
+export const tabelasDoArquivo = abas => abas.map(acharTabela).filter(Boolean);
+
+const chaveDoDia = l => `${l.data}|${semAcentoMin(l.motorista)}|${l.entrada}|${l.saida}`;
+
+/** As linhas da tabela, prontas para lançar: [{ n, limpo, erros, repetido }],
+ *  e as que ficam de fora sem ser erro (vazias, total, folga): `semHorario`.
+ *  `mapa` pode ter sido mudado na tela; `padrao`: o motorista e a frota de
+ *  quem não tem. */
+export function linhasDoExcel(tabela, mapa = tabela.mapa, padrao = {}) {
+  const pega = (cel, campo) => mapa[campo] >= 0 ? String(cel[mapa[campo]] ?? "").trim() : "";
+  const ja = new Set(lancamentos().map(chaveDoDia));
+  const prontas = [];
+  let semHorario = 0;
+  for (const { n, celulas } of tabela.linhas) {
+    const dataTxt = pega(celulas, "data"), ent = pega(celulas, "entrada");
+    let sai = pega(celulas, "saida");
+    if (!celulas.some(c => String(c ?? "").trim())) continue;
+    // o ponto com um período só (o segundo par vazio): a saída é a saída 1
+    let s1 = horaDaCelula(pega(celulas, "saidaAlmoco"));
+    const e2 = horaDaCelula(pega(celulas, "voltaAlmoco"));
+    if (!sai && s1 != null && e2 == null) { sai = pega(celulas, "saidaAlmoco"); s1 = null; }
+    const e = horaDaCelula(ent), sd = horaDaCelula(sai);
+    // sem data e sem horário (o total, uma linha de título) ou dia sem
+    // horário (folga, falta, atestado): fica de fora, sem ser erro
+    if ((!dataDaCelula(dataTxt) && e == null && sd == null) || (e == null && sd == null && !ent.match(/\d/) && !sai.match(/\d/))) {
+      if (dataDaCelula(dataTxt)) semHorario++;
+      continue;
+    }
+    // o intervalo: a coluna dele, ou a saída 1 e a entrada 2 do ponto
+    let intervalo = horaDaCelula(pega(celulas, "intervalo"), { duracao: true });
+    if (intervalo == null && s1 != null && e2 != null) intervalo = e2 >= s1 ? e2 - s1 : e2 + 1440 - s1;
+    const bruto = {
+      data: dataDaCelula(dataTxt), motorista: pega(celulas, "motorista") || padrao.motorista || tabela.motorista || "",
+      frota: pega(celulas, "frota") || padrao.frota || "", entrada: e == null ? ent || "" : campoHora(e), saida: sd == null ? sai || "" : campoHora(sd),
+      intervalo: !intervalo ? "" : campoHora(Math.min(intervalo, 1439)), obs: pega(celulas, "obs"),
+    };
+    if (!bruto.frota && bruto.motorista) bruto.frota = frotaDe(bruto.motorista);
+    const { limpo, erros } = conferir(bruto);
+    if (!bruto.data && dataTxt) erros.data = `Data que o site não entendeu: "${texto(dataTxt, 20)}".`;
+    const chave = chaveDoDia(limpo);
+    const repetido = !Object.keys(erros).length && ja.has(chave);
+    if (!repetido && !Object.keys(erros).length) ja.add(chave);
+    prontas.push({ n, limpo, erros, repetido });
+  }
+  return { linhas: prontas, semHorario };
+}
+
+/** Lança as linhas boas de uma vez; devolve os ids (para desfazer). */
+export function importar(limpos) {
+  const lista = lancamentos(), ids = [];
+  for (const limpo of limpos) {
+    if (lista.length >= LIMITE) break;
+    const l = { id: novoId(), ...limpo, criadoEm: agora(), atualizadoEm: agora() };
+    lista.push(l);
+    ids.push(l.id);
+  }
+  lista.sort(ordem);
+  salvar();
+  return ids;
+}
+
+export function tirarImportados(ids) {
+  const fora = new Set(ids), lista = lancamentos();
+  const antes = lista.length;
+  for (let k = lista.length - 1; k >= 0; k--) if (fora.has(lista[k].id)) lista.splice(k, 1);
+  salvar();
+  return antes - lista.length;
+}
+
 // ── backup ───────────────────────────────────────────────────────────────────
 
 /** O controle de um backup ou do navegador, conferido. */

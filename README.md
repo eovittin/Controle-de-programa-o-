@@ -28,7 +28,7 @@ do site, são públicas no GitHub Pages.
 | **Plano de mobilização** | O plano da engenharia, carreta por carreta, com o valor de cada uma (R$/km do conjunto × KM) e a **otimização de carga**: tirar carretas e ver a economia em R$. Ver [Plano de mobilização](#plano-de-mobilização). |
 | **Programação mensal** | O cadastro dos bens da frota (bem, placa, nome do bem, modelo e motorista) e o mês de cada um num quadro, dia a dia. Tocar no bem mostra o modelo, o motorista e as próximas programações do mês. Ver [Programação mensal](#programação-mensal). |
 | **Relação de frotas** | A planilha da relação de frotas (.xlsx) aberta no site: os números do alto (aluguel e particular, contrato não cadastrado, em posse de outra unidade, **disponíveis**, motoristas, inoperantes), uma tabela por aba com busca e filtros, a **ficha do bem** com o conjunto — o motorista e as carretas — e **editar** aqui (o bem, a tabela, linhas e colunas). No homem × frota, quem está **disponível**. Ver [Relação de frotas](#relação-de-frotas). |
-| **Controle de horas extras** | Cada dia de cada motorista (entrada, saída, intervalo): o site conta as horas trabalhadas, a jornada e as **extras a 50% e a 100%** (domingo e feriado). Resumo por motorista e **Exportar Excel**. Ver [Controle de horas extras](#controle-de-horas-extras). |
+| **Controle de horas extras** | Cada dia de cada motorista (entrada, saída, intervalo): o site conta as horas trabalhadas, a jornada e as **extras a 50% e a 100%** (domingo e feriado). **Anexar Excel** (o ponto ou outra planilha de horas), resumo por motorista e **Exportar Excel**. Ver [Controle de horas extras](#controle-de-horas-extras). |
 
 Nas três: a **busca** (frota, o que fazer, onde, responsável — sem precisar de
 acento) e os filtros de **categoria** e de **situação** (em aberto, atrasadas,
@@ -481,6 +481,19 @@ conta enquanto escreve.
 - **Resumo por motorista**: dias, horas trabalhadas, extras a 50% e a 100%, o
   total (também em decimal) e as horas abaixo da jornada. Tocar no motorista
   mostra os lançamentos dele.
+- **Anexar Excel** (na barra): traz os dias de uma planilha .xlsx ou .csv —
+  o ponto, o controle de cada motorista ou a que o próprio site exportou. O
+  site acha a linha de títulos e reconhece as colunas pelo nome (*Data*,
+  *Motorista*/*Nome*/*Colaborador*, *Frota*/*Placa*, *Entrada*, *Saída*,
+  *Intervalo*/*Almoço*, *Observação*); no ponto com **Entrada | Saída |
+  Entrada | Saída**, o intervalo é o tempo entre a primeira saída e a
+  segunda entrada. Sem a coluna do motorista (uma aba por motorista), o nome
+  vem do título acima da tabela (*Funcionário: FULANO*), do nome da aba ou
+  do campo da janela. Antes de lançar, a janela mostra qual coluna é qual
+  (dá para trocar), quantos dias entram, as extras, os que **já estavam
+  lançados** (não entram duas vezes), os dias de folga sem horário (ficam
+  de fora) e as **linhas com problema**, com o número da linha no Excel.
+  Lançou errado? *Desfazer* no aviso tira tudo o que entrou.
 - **Exportar Excel**: escolha o período (um mês, ou de um dia a outro), o
   motorista (ou todos) e o que vai na planilha — **Lançamentos** e/ou
   **Resumo por motorista**, cada um numa aba, com a linha de total. As horas
@@ -514,7 +527,7 @@ de antes das mobilizações, dos planos ou do cadastro dos bens não mexe neles)
 Depois da primeira visita o site abre **sem internet** (`sw.js`), e no celular
 dá para instalá-lo na tela inicial ("Adicionar à tela de início"). Com
 internet, cada abertura já pega a versão mais nova do site; a cópia guardada
-só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v28*).
+só vale sem internet. A versão aparece no pé do menu (ex.: *Versão v29*).
 
 ## Publicação (GitHub Pages)
 
@@ -566,8 +579,8 @@ veículo das mobilizações ficam em `TIPOS`, no começo de
 | `js/tela-mensal.js` | a tela Programação mensal, a ficha do bem e as caixas de bem e de colar a lista |
 | `js/frotas.js` | a relação de frotas: reconhece as abas da planilha, os números, os filtros, a ficha e o conjunto do bem, os disponíveis e editar (células, linhas, colunas) |
 | `js/tela-frotas.js` | a tela Relação de frotas, a ficha do bem, editar, os disponíveis e carregar a planilha |
-| `js/horas.js` | as horas extras: a conta (jornada, feriados, 50% e 100%), lançamentos, resumo, as abas do Excel e o backup |
-| `js/tela-horas.js` | a tela Controle de horas extras: lançamentos, resumo, jornada e feriados, exportar Excel |
+| `js/horas.js` | as horas extras: a conta (jornada, feriados, 50% e 100%), lançamentos, resumo, ler a planilha anexada, as abas do Excel e o backup |
+| `js/tela-horas.js` | a tela Controle de horas extras: lançamentos, resumo, jornada e feriados, anexar e exportar Excel |
 | `js/caixas.js` | as caixas: nova/editar, ficha, concluir, cancelar, confirmar |
 | `js/comum.js` | o que as telas dividem: filtros e a linha de um item |
 | `js/estado.js` | o que a tela está mostrando (mês, dia, filtros) |

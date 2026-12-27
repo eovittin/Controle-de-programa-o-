@@ -789,6 +789,18 @@ dialog#caixa:has(.form-frota) { width: min(760px, calc(100vw - 24px)); }
 .h-periodo .campo { max-width: 360px; }
 .h-previa { font-size: 13.5px; display: flex; flex-direction: column; gap: 4px; }
 .erro-txt { color: var(--vermelho-txt); font-weight: 600; font-size: 13px; }
+dialog#caixa:has(.form-horas-excel) { width: min(820px, calc(100vw - 24px)); }
+.hx-colunas { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.hx-resumo { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.hx-conta { padding: 10px 12px; border-radius: 10px; background: var(--papel2); color: var(--fraco); }
+.hx-conta b { color: var(--texto); }
+.hx-conta .hx-ok { color: var(--verde-txt); }
+.hx-erros { padding: 10px 12px; border-radius: 10px; background: var(--laranja-f); color: var(--laranja-txt); font-size: 13px; }
+.hx-erros ul { margin: 6px 0 0; padding-left: 18px; }
+.hx-previa { margin: 0; padding: 0; border: 1px solid var(--linha); border-radius: 10px; }
+.hx-previa .horas-tabela tbody tr { cursor: default; }
+.hx-previa .horas-tabela tbody tr:hover > * { background: transparent; }
+.hx-previa tfoot td { color: var(--fraco); font-weight: 500; }
 @media (max-width: 560px) {
   .h-semana { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .h-feriado-linha { grid-template-columns: 1fr auto; }

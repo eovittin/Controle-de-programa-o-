@@ -7,7 +7,7 @@ import * as H from "../js/horas.js";
 import * as D from "../js/dados.js";
 import * as F from "../js/frotas.js";
 import { banco } from "../js/armazem.js";
-import { gerarXlsx, lerArquivo } from "../js/excel.js";
+import { gerarXlsx, lerArquivo, serialDeData } from "../js/excel.js";
 
 // 21/12/2026 é segunda; 26, sábado; 27, domingo; 25, Natal (sexta)
 const dia = (data, entrada, saida, extra = {}) => ({ data, motorista: "MOTORISTA UM", frota: "900", entrada, saida, intervalo: "01:00", ...extra });
@@ -152,4 +152,102 @@ test("motoristas do homem × frota e backup das horas", () => {
   assert.equal(H.lancamentos().length, 0, "substituir troca tudo");
   assert.equal(banco.horas.config.jornada.length, 7);
   D.apagarTudo();
+});
+
+test("anexar do Excel: ler hora e data de cada jeito", () => {
+  assert.equal(H.horaDaCelula("07:00"), 420);
+  assert.equal(H.horaDaCelula("7:00:00"), 420);
+  assert.equal(H.horaDaCelula("0,291667"), 420, "a fração do dia do Excel");
+  assert.equal(H.horaDaCelula("21/12/2026 07:30"), 450);
+  assert.equal(H.horaDaCelula("7h30"), 450);
+  assert.equal(H.horaDaCelula("FOLGA"), null);
+  assert.equal(H.horaDaCelula("60", { duracao: true }), 60, "intervalo em minutos");
+  assert.equal(H.horaDaCelula("1,5", { duracao: true }), 90, "intervalo em horas");
+  assert.equal(H.horaDaCelula("1", { duracao: true }), 60);
+  assert.equal(H.dataDaCelula("21/12/2026"), "2026-12-21");
+  assert.equal(H.dataDaCelula("1/2/26"), "2026-02-01");
+  assert.equal(H.dataDaCelula("2026-12-21"), "2026-12-21");
+  assert.equal(H.dataDaCelula("21/12/2026 00:00"), "2026-12-21");
+  assert.equal(H.dataDaCelula(String(serialDeData("21/12/2026"))), "2026-12-21", "o número de série do Excel");
+  assert.equal(H.dataDaCelula("31/02/2026"), "");
+  assert.equal(H.dataDaCelula("TOTAL"), "");
+});
+
+test("anexar do Excel: a planilha que o site exporta volta igual (sem repetir)", async () => {
+  D.apagarTudo();
+  H.lancar(H.conferir(dia("2026-12-21", "07:00", "18:00", { obs: "viagem" })).limpo);
+  H.lancar(H.conferir(dia("2026-12-27", "08:00", "12:00", { intervalo: "", motorista: "MOTORISTA DOIS", frota: "901" })).limpo);
+  const lista = H.filtrar({ mes: "2026-12" });
+  const abas = await lerArquivo(await gerarXlsx({ abas: [H.abaLancamentos(lista), H.abaResumo(lista)] }), "horas.xlsx");
+  const tabelas = H.tabelasDoArquivo(abas);
+  assert.deepEqual(tabelas.map(t => t.nome), ["Lançamentos"], "o resumo não tem entrada e saída: fica de fora");
+  const t = tabelas[0];
+  let r = H.linhasDoExcel(t);
+  assert.deepEqual(r.linhas.map(x => [x.n, x.repetido]), [[2, true], [3, true]], "já lançados: ficam de fora; a linha do total some");
+  H.apagar();
+  r = H.linhasDoExcel(t);
+  assert.ok(r.linhas.every(x => !x.repetido && !Object.keys(x.erros).length));
+  assert.deepEqual(r.linhas.map(x => [x.limpo.data, x.limpo.motorista, x.limpo.frota, x.limpo.entrada, x.limpo.saida, x.limpo.intervalo, x.limpo.obs]),
+    [["2026-12-21", "MOTORISTA UM", "900", "07:00", "18:00", "01:00", "viagem"], ["2026-12-27", "MOTORISTA DOIS", "901", "08:00", "12:00", "", ""]]);
+  const ids = H.importar(r.linhas.map(x => x.limpo));
+  assert.equal(ids.length, 2);
+  assert.equal(H.totais(H.lancamentos()).extras, 120 + 240);
+  assert.equal(H.tirarImportados(ids), 2, "desfazer tira o que entrou");
+  assert.equal(H.lancamentos().length, 0);
+  D.apagarTudo();
+});
+
+test("anexar do Excel: o ponto com entrada e saída duas vezes e o nome no título", () => {
+  H.apagar();
+  const aba = { nome: "Plan1", linhas: [
+    ["CONTROLE DE PONTO — DEZEMBRO"],
+    ["Funcionário: MOTORISTA TRES", "", "Frota: 903"],
+    [],
+    ["Data", "Entrada", "Saída", "Entrada", "Saída", "Obs"],
+    ["21/12/2026", "07:00", "11:00", "12:00", "18:00", ""],
+    ["22/12/2026", "FOLGA", "", "", "", ""],
+    ["23/12/2026", "0,291667", "11:00", "12:30", "17:00", "chuva"],
+    ["24/12/2026", "25:00", "18:00", "", "", ""],
+    ["27/12/2026", "08:00", "12:00", "", "", "domingo"],
+    ["", "", "", "", "", ""],
+    ["TOTAL", "", "", "", "", ""],
+  ] };
+  const t = H.acharTabela(aba);
+  assert.equal(t.motorista, "MOTORISTA TRES", "o nome do título");
+  assert.deepEqual([t.mapa.entrada, t.mapa.saidaAlmoco, t.mapa.voltaAlmoco, t.mapa.saida], [1, 2, 3, 4]);
+  const r = H.linhasDoExcel(t, t.mapa, { frota: "903" });
+  assert.equal(r.semHorario, 1, "a folga fica de fora, sem ser erro");
+  const [seg, qua, ruim] = r.linhas;
+  assert.deepEqual([seg.n, seg.limpo.intervalo, H.calcular(seg.limpo).extras, seg.limpo.frota], [5, "01:00", 120, "903"]);
+  assert.deepEqual([qua.limpo.entrada, qua.limpo.intervalo, H.calcular(qua.limpo).extras, qua.limpo.obs], ["07:00", "01:30", 30, "chuva"]);
+  assert.equal(ruim.n, 8);
+  assert.match(ruim.erros.entrada, /inválida/);
+  const dom = r.linhas[3];
+  assert.deepEqual([dom.limpo.entrada, dom.limpo.saida, dom.limpo.intervalo, H.calcular(dom.limpo).extras], ["08:00", "12:00", "", 240],
+    "um período só: a saída é a saída 1, sem intervalo");
+  assert.equal(r.linhas.length, 4, "a linha vazia e o total somem");
+  // sem nome no título, o nome da aba (se não é "Plan1"); sem os dois, o padrão da tela
+  const outra = H.acharTabela({ nome: "MOTORISTA QUATRO", linhas: aba.linhas.slice(3) });
+  assert.equal(outra.motorista, "MOTORISTA QUATRO");
+  const semNome = H.acharTabela({ nome: "Planilha1", linhas: aba.linhas.slice(3) });
+  assert.equal(semNome.motorista, "");
+  assert.match(H.linhasDoExcel(semNome).linhas[0].erros.motorista, /motorista/);
+  assert.equal(H.linhasDoExcel(semNome, semNome.mapa, { motorista: "MOTORISTA CINCO" }).linhas[0].limpo.motorista, "MOTORISTA CINCO");
+});
+
+test("anexar do Excel: colunas com outros nomes, intervalo em minutos e linha repetida", () => {
+  H.apagar();
+  const t = H.acharTabela({ nome: "Horas", linhas: [
+    ["Data", "Motorista", "Placa", "Hora entrada", "Hora saída", "Almoço", "Observação"],
+    ["21/12/2026", "MOTORISTA UM", "AAA1A11", "06:00", "16:00", "60", ""],
+    ["21/12/2026", "MOTORISTA UM", "AAA1A11", "06:00", "16:00", "60", ""],
+  ] });
+  assert.deepEqual([t.mapa.data, t.mapa.motorista, t.mapa.frota, t.mapa.entrada, t.mapa.saida, t.mapa.intervalo, t.mapa.obs], [0, 1, 2, 3, 4, 5, 6]);
+  const r = H.linhasDoExcel(t);
+  assert.equal(H.calcular(r.linhas[0].limpo).extras, 60);
+  assert.deepEqual(r.linhas.map(x => x.repetido), [false, true], "a mesma linha duas vezes entra uma só");
+  // a coluna escolhida na tela vale mais que a reconhecida
+  const r2 = H.linhasDoExcel(t, { ...t.mapa, intervalo: -1 });
+  assert.equal(r2.linhas[0].limpo.intervalo, "");
+  assert.equal(H.acharTabela({ nome: "x", linhas: [["Motorista", "Total"], ["A", "1"]] }), null, "sem data, entrada e saída não é tabela de horas");
 });

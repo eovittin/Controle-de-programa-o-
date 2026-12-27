@@ -12,6 +12,7 @@ const DESENHOS = {
   fechar: '<path d="M6 6l12 12M18 6 6 18"/>',
   editar: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>',
   mais: '<path d="M12 5v14M5 12h14"/>',
+  anexar: '<path d="M20.5 11.5 12 20a5 5 0 0 1-7-7l9-9a3.3 3.3 0 0 1 4.7 4.7l-9 9a1.7 1.7 0 0 1-2.4-2.4L15.5 7"/>',
 };
 
 export function icone(nome) {
